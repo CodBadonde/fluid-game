@@ -186,7 +186,6 @@ static func build(lv: Dictionary) -> Dictionary:
 	var need := n_water * 30.0 * 1.25
 	var top: float = fl - maxf(100.0, (need - funnel_area) / (t.w - 2 * WALL_R))
 	g.tank_top = top
-	g.tank_block = Rect2(x0 - 16, top - 400, t.w + 32, gy + 18 - (top - 400))
 	walls.append([Vector2(x0, top), Vector2(x0, fl)])
 	walls.append([Vector2(x1, top), Vector2(x1, fl)])
 	walls.append([Vector2(x0, fl), Vector2(ga, gy)])
@@ -194,6 +193,9 @@ static func build(lv: Dictionary) -> Dictionary:
 	g.gate = [Vector2(ga, gy), Vector2(gb, gy)]
 	g.gate_y = gy
 	g.tank_poly = PackedVector2Array([Vector2(x0, top), Vector2(x1, top), Vector2(x1, fl), Vector2(gb, gy), Vector2(ga, gy), Vector2(x0, fl)])
+	# You can't draw inside the start tank (or on its walls), but you can draw
+	# anywhere around it.
+	g.tank_block = Geometry2D.offset_polygon(g.tank_poly, WALL_R + LINE_R + 2.0)[0]
 	g.tank_outline = PackedVector2Array([Vector2(x0, top), Vector2(x0, fl), Vector2(ga, gy)])
 	g.tank_outline2 = PackedVector2Array([Vector2(x1, top), Vector2(x1, fl), Vector2(gb, gy)])
 	g.spawn = Rect2(x0 + 10, top + 6, t.w - 20, fl - top - 6)
@@ -295,7 +297,7 @@ static func blocked_point(g: Dictionary, p: Vector2) -> bool:
 	for z in g.nodraw:
 		if (z as Rect2).grow(LINE_R).has_point(p):
 			return true
-	return g.tank_block.has_point(p)
+	return Geometry2D.is_point_in_polygon(p, g.tank_block)
 
 
 static func line_length(l: PackedVector2Array) -> float:

@@ -9,28 +9,37 @@ var t := 0.0
 var settings: Control
 var reset_armed := false
 
-# Little pour scene under the logo: real water from the game's own simulation.
-# A small tank opens, the water rides a coral line into a cup and settles.
-# Tap the scene to pour again. The cup's walls are part of the simulation and
-# are drawn in front of the water, so water can never show through the cup.
+# Title loop (Conor's idea, 13 Dec 2026). The title sits still long enough to
+# read, then a hand-drawn coral line sketches itself in, the word "Water" melts
+# into real water from the game's simulation, runs down the line into the bucket,
+# the bucket drains away behind the Play button, and the word comes back.
+# The bucket's walls are part of the simulation and drawn in front of the water,
+# so water never shows through or over it. Tap the scene to replay.
+enum { READ, SKETCH, MELT, POUR, FULL, DRAIN, RETURN }
+
 const POUR_N := 300
-const TANK := Rect2(96, 520, 150, 90) # x, top, width, height above the funnel
-const GATE_W := 54.0
-const FUNNEL_H := 34.0
-## The line has a short upturned back so water can't splash off its high end.
-const LINE := [Vector2(70, 612), Vector2(74, 662), Vector2(96, 672), Vector2(522, 746)]
-const CUP := Rect2(478, 764, 170, 116)
-const SCENE_H := 900.0
-const GATE_DELAY := 0.9
+const WORD_Y := 360.0 # baseline of "Water"
+const WORD_SIZE := 170
+const STRIP := Rect2(150, 320, 420, 42) # where the word's water appears
+const BUCKET := Rect2(492, 596, 186, 124)
+const PLUG_W := 64.0
+const SCENE_H := 940.0 # water is drawn down to here (behind the Play button)
+const READ_T := 1.8
+const READ_AGAIN_T := 1.2
+const SKETCH_T := 0.9
+const MELT_T := 0.45
 
 var sim: Node2D
 var water_vp: SubViewport
+var water_view: Sprite2D
 var front: Node2D
-var pour_t := 0.0
-var gate_open := false
-var gate_anim := 0.0
+var line_pts := PackedVector2Array()
+var phase := READ
+var phase_t := 0.0
+var loops := 0
 var still_t := 0.0
-var swoosh := 0.0
+var plug := 0.0 # 0 closed .. 1 open
+var plug_open := false
 
 
 func build() -> void:
@@ -52,6 +61,7 @@ func build() -> void:
 
 
 func _build_pour() -> void:
+	line_pts = _hand_line()
 	water_vp = SubViewport.new()
 	water_vp.size = Vector2i(360, int(SCENE_H * 0.5))
 	water_vp.transparent_bg = true
@@ -59,15 +69,15 @@ func _build_pour() -> void:
 	water_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(water_vp)
 	water_vp.canvas_transform = Transform2D.IDENTITY.scaled(Vector2(0.5, 0.5))
-	var view := Sprite2D.new()
-	view.centered = false
-	view.texture = water_vp.get_texture()
-	view.scale = Vector2(2, 2)
-	view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	water_view = Sprite2D.new()
+	water_view.centered = false
+	water_view.texture = water_vp.get_texture()
+	water_view.scale = Vector2(2, 2)
+	water_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://water.gdshader")
-	view.material = sm
-	add_child(view)
+	water_view.material = sm
+	add_child(water_view)
 	front = Node2D.new()
 	front.draw.connect(_draw_front)
 	add_child(front)
@@ -75,57 +85,72 @@ func _build_pour() -> void:
 	move_child(ui, -1)
 	if ClassDB.class_exists("FluidSim"):
 		sim = Levels.make_sim()
-		sim.world_size = Vector2(720, SCENE_H)
+		# Taller than the scene so drained water falls away out of sight.
+		sim.world_size = Vector2(720, 1500)
 		var mat := CanvasItemMaterial.new()
 		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		sim.material = mat
 		water_vp.add_child(sim)
-	_restart_pour()
+	_start_loop(READ_T)
 
 
-func _restart_pour() -> void:
-	pour_t = 0.0
+## A slightly wobbly line, like a player drew it: a hook at the high end so
+## water can't splash off, then a long slope down to just over the bucket's rim.
+func _hand_line() -> PackedVector2Array:
+	var pts := PackedVector2Array([Vector2(98, 398), Vector2(102, 446)])
+	var a := Vector2(112, 458)
+	var b := Vector2(512, 580)
+	for i in 13:
+		var k := i / 12.0
+		var p := a.lerp(b, k)
+		var wob := 0.0 if i == 0 or i == 12 else sin(k * 17.0 + 0.6) * 4.0 + sin(k * 7.0) * 3.0
+		pts.append(p + Vector2(0, wob))
+	return pts
+
+
+func _start_loop(read_t: float) -> void:
+	phase = READ
+	phase_t = -read_t
 	still_t = 0.0
-	gate_open = false
-	gate_anim = 0.0
+	plug = 0.0
+	plug_open = false
+	water_view.visible = false
 	if sim:
-		sim.paused = false
-		var fl := TANK.end.y
-		sim.reset(POUR_N, Rect2(TANK.position.x + 10, TANK.position.y + 4, TANK.size.x - 20, fl - TANK.position.y - 6))
+		sim.reset(POUR_N, STRIP)
+		sim.paused = true
 		_push_walls()
 
 
-func _gate() -> Array:
-	var cx := TANK.position.x + TANK.size.x * 0.5
-	var gy := TANK.end.y + FUNNEL_H
-	return [Vector2(cx - GATE_W * 0.5, gy), Vector2(cx + GATE_W * 0.5, gy)]
-
-
-func _walls() -> Array:
-	var x0 := TANK.position.x
-	var x1 := TANK.end.x
-	var fl := TANK.end.y
-	var g := _gate()
-	return [
-		[Vector2(x0, TANK.position.y), Vector2(x0, fl)], [Vector2(x1, TANK.position.y), Vector2(x1, fl)],
-		[Vector2(x0, fl), g[0]], [Vector2(x1, fl), g[1]],
-		[CUP.position, Vector2(CUP.position.x, CUP.end.y)],
-		[Vector2(CUP.end.x, CUP.position.y), CUP.end],
-		[Vector2(CUP.position.x, CUP.end.y), CUP.end],
-	]
-
-
+## Walls for the current phase: a hidden tray holds the word's water until it
+## melts, the line is solid once sketched, and the bucket's plug opens to drain.
 func _push_walls() -> void:
 	var pts := PackedVector2Array()
 	var radii := PackedFloat32Array()
-	for w in _walls():
-		pts.append(w[0]); pts.append(w[1]); radii.append(Levels.WALL_R)
-	for i in LINE.size() - 1:
-		pts.append(LINE[i]); pts.append(LINE[i + 1]); radii.append(Levels.LINE_R + 1)
-	if not gate_open:
-		var g := _gate()
-		pts.append(g[0]); pts.append(g[1]); radii.append(Levels.WALL_R)
+	var add := func(a: Vector2, b: Vector2, r: float):
+		pts.append(a); pts.append(b); radii.append(r)
+	var x0 := BUCKET.position.x
+	var x1 := BUCKET.end.x
+	var y1 := BUCKET.end.y
+	add.call(BUCKET.position, Vector2(x0, y1), Levels.WALL_R)
+	add.call(Vector2(x1, BUCKET.position.y), Vector2(x1, y1), Levels.WALL_R)
+	var mid := (x0 + x1) * 0.5
+	add.call(Vector2(x0, y1), Vector2(mid - PLUG_W * 0.5, y1), Levels.WALL_R)
+	add.call(Vector2(mid + PLUG_W * 0.5, y1), Vector2(x1, y1), Levels.WALL_R)
+	if not plug_open:
+		add.call(Vector2(mid - PLUG_W * 0.5, y1), Vector2(mid + PLUG_W * 0.5, y1), Levels.WALL_R)
+	if phase <= SKETCH:
+		add.call(Vector2(STRIP.position.x - 8, STRIP.end.y + 8), Vector2(STRIP.end.x + 8, STRIP.end.y + 8), Levels.WALL_R)
+	if phase >= MELT:
+		for i in line_pts.size() - 1:
+			add.call(line_pts[i], line_pts[i + 1], Levels.LINE_R + 1)
 	sim.set_segments(pts, radii)
+
+
+func _set_phase(ph: int) -> void:
+	phase = ph
+	phase_t = 0.0
+	if sim:
+		_push_walls()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -133,9 +158,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var p: Vector2 = make_input_local(event).position
-		if p.y > 500 and p.y < 880 and pour_t > 2.0:
+		if p.y > 250 and p.y < 900 and phase >= POUR:
 			Sfx.play("tap")
-			_restart_pour()
+			_start_loop(0.3)
 
 
 func place() -> void:
@@ -157,70 +182,128 @@ func place() -> void:
 
 func _process(delta: float) -> void:
 	t += delta
-	swoosh = minf(1.0, swoosh + delta * 1.6)
-	pour_t += delta
-	if not gate_open and pour_t > GATE_DELAY:
-		gate_open = true
-		if sim:
-			_push_walls()
-		Sfx.play("clunk", 0.0, -8.0)
-	if gate_open:
-		gate_anim = minf(1.0, gate_anim + delta * 5.0)
-	# Once the water has settled in the cup, stop simulating to save battery.
-	if sim and not sim.paused and pour_t > 3.0:
-		still_t = still_t + delta if sim.get_average_speed() < 0.2 else 0.0
-		if still_t > 1.0:
-			sim.paused = true
-	if swoosh < 1.0:
-		queue_redraw()
+	phase_t += delta
+	match phase:
+		READ:
+			if phase_t >= 0.0:
+				_set_phase(SKETCH)
+		SKETCH:
+			if phase_t >= SKETCH_T:
+				_set_phase(MELT)
+				water_view.visible = true
+				Sfx.play("plip", -3.0, -6.0)
+		MELT:
+			if phase_t >= MELT_T * 0.5 and sim and sim.paused:
+				sim.paused = false
+			if phase_t >= MELT_T:
+				_set_phase(POUR)
+		POUR:
+			if sim:
+				still_t = still_t + delta if sim.get_average_speed() < 0.2 else 0.0
+			if still_t > 0.8 or phase_t > 9.0:
+				_set_phase(FULL)
+				if sim:
+					sim.paused = true # settled: save battery while it sits
+		FULL:
+			if phase_t > 1.4:
+				_set_phase(DRAIN)
+				if sim:
+					sim.paused = false
+				Sfx.play("clunk", 0.0, -10.0)
+		DRAIN:
+			plug = minf(1.0, plug + delta * 4.0)
+			if plug >= 0.5 and not plug_open:
+				plug_open = true
+				if sim:
+					_push_walls()
+			# Wait until the bucket is (nearly) empty before the word comes back.
+			var left: int = sim.count_in_rect(BUCKET.grow(4)) if sim else 0
+			if (left < 4 and phase_t > 0.8) or phase_t > 6.0:
+				_set_phase(RETURN)
+		RETURN:
+			if phase_t > 0.7:
+				loops += 1
+				_start_loop(READ_AGAIN_T)
 	front.queue_redraw()
 
 
 func _draw() -> void:
 	draw_background()
 	var f := Pal.get_font()
-	# Logo
-	draw_string(f, Vector2(0, 300), "Drawn to", HORIZONTAL_ALIGNMENT_CENTER, 720, 84, Pal.INK)
-	draw_string(f, Vector2(0, 450), "Water", HORIZONTAL_ALIGNMENT_CENTER, 720, 170, Pal.WATER)
-	# Coral swoosh under the logo, drawn in like a pen stroke when the screen opens.
-	var sw := PackedVector2Array()
-	var n := int(2 + 28 * ease(swoosh, 0.4))
-	for k in n:
-		var x := 150 + k * 14.0
-		sw.append(Vector2(x, 490 + sin(k * 0.35) * 10))
-	UI.draw_round_polyline(self, sw, 8, Pal.LINE)
-	# Glass behind the water.
-	draw_colored_polygon(_tank_poly(), Pal.GLASS)
-	draw_rect(CUP, Pal.GLASS)
+	draw_string(f, Vector2(0, 210), "Drawn to", HORIZONTAL_ALIGNMENT_CENTER, 720, 84, Pal.INK)
+	draw_rect(BUCKET, Pal.GLASS)
 	star_pill(self, Vector2(right_x - 24, safe_top + 28), "%d / %d" % [SaveData.total_stars(), Levels.count() * 3])
 
 
-func _tank_poly() -> PackedVector2Array:
-	var g := _gate()
-	return PackedVector2Array([TANK.position, Vector2(TANK.end.x, TANK.position.y), Vector2(TANK.end.x, TANK.end.y), g[1], g[0], Vector2(TANK.position.x, TANK.end.y)])
-
-
-## Walls, line and gate, drawn in front of the water so it always sits inside them.
+## The word, the line, the bucket and its plug, drawn in front of the water.
 func _draw_front() -> void:
-	var line := PackedVector2Array(LINE)
-	var shadow := PackedVector2Array()
-	for p in line:
-		shadow.append(p + Vector2(0, 6))
-	UI.draw_round_polyline(front, shadow, Levels.LINE_R + 1, Pal.SHADOW)
-	UI.draw_round_polyline(front, line, Levels.LINE_R + 1, Pal.LINE)
-	for w in _walls():
-		UI.draw_capsule(front, w[0], w[1], Levels.WALL_R, Pal.INK)
-	var g := _gate()
-	var gate_col := Pal.INK.lightened(0.4)
-	if gate_anim < 1.0:
-		var mid: Vector2 = g[0].lerp(g[1], 0.5)
-		var half := 1.0 - gate_anim
-		UI.draw_capsule(front, g[0], g[0].lerp(mid, half), Levels.WALL_R, gate_col)
-		UI.draw_capsule(front, g[1], g[1].lerp(mid, half), Levels.WALL_R, gate_col)
+	var f := Pal.get_font()
+	# "Water": solid while it's read, squashes down into its water as it melts,
+	# and fades back in once the bucket has drained.
+	var word_a := 1.0
+	var squash := 1.0
+	match phase:
+		MELT:
+			squash = 1.0 - clampf(phase_t / MELT_T, 0.0, 1.0)
+		POUR, FULL, DRAIN:
+			word_a = 0.0
+		RETURN:
+			word_a = clampf(phase_t / 0.6, 0.0, 1.0)
+	if word_a > 0.0 and squash > 0.02:
+		front.draw_set_transform(Vector2(0, WORD_Y), 0.0, Vector2(1.0 + 0.12 * (1.0 - squash), squash))
+		front.draw_string(f, Vector2(0, 0), "Water", HORIZONTAL_ALIGNMENT_CENTER, 720, WORD_SIZE, Color(Pal.WATER, word_a))
+		front.draw_set_transform(Vector2.ZERO)
+	# The coral line sketches itself in, then rubs out as the word returns.
+	var k := 1.0
+	if phase == READ:
+		k = 0.0
+	elif phase == SKETCH:
+		k = ease(clampf(phase_t / SKETCH_T, 0.0, 1.0), 0.5)
+	elif phase == RETURN:
+		k = 1.0 - clampf(phase_t / 0.5, 0.0, 1.0)
+	if k > 0.0:
+		var part := _partial(line_pts, k, phase == RETURN)
+		var shadow := PackedVector2Array()
+		for p in part:
+			shadow.append(p + Vector2(0, 6))
+		UI.draw_round_polyline(front, shadow, Levels.LINE_R + 1, Pal.SHADOW)
+		UI.draw_round_polyline(front, part, Levels.LINE_R + 1, Pal.LINE)
+		if phase == SKETCH and k < 1.0:
+			# The pen tip.
+			front.draw_circle(part[part.size() - 1], 13, Pal.INK, true, -1.0, true)
+	# Bucket
+	var r := Levels.WALL_R
+	var x0 := BUCKET.position.x
+	var x1 := BUCKET.end.x
+	var y1 := BUCKET.end.y
+	var mid := (x0 + x1) * 0.5
+	UI.draw_capsule(front, BUCKET.position, Vector2(x0, y1), r, Pal.INK)
+	UI.draw_capsule(front, Vector2(x1, BUCKET.position.y), Vector2(x1, y1), r, Pal.INK)
+	UI.draw_capsule(front, Vector2(x0, y1), Vector2(mid - PLUG_W * 0.5, y1), r, Pal.INK)
+	UI.draw_capsule(front, Vector2(mid + PLUG_W * 0.5, y1), Vector2(x1, y1), r, Pal.INK)
+	# The plug slides aside to let the water out.
+	var shift := plug * (PLUG_W + 10)
+	UI.draw_capsule(front, Vector2(mid - PLUG_W * 0.5 + shift, y1 + 2), Vector2(mid + PLUG_W * 0.5 + shift, y1 + 2), r, Pal.INK.lightened(0.4))
 	if not sim:
-		# No water simulation available: show a full cup instead.
-		var r := Rect2(CUP.position.x, CUP.end.y - 60, CUP.size.x, 60)
-		front.draw_rect(r, Pal.WATER)
+		front.draw_rect(Rect2(x0, y1 - 60, BUCKET.size.x, 60), Pal.WATER)
+
+
+## The first k (0..1) of a polyline by length; from_end keeps the last part instead.
+func _partial(pts: PackedVector2Array, k: float, from_end := false) -> PackedVector2Array:
+	var total := Levels.line_length(pts)
+	var want := total * k
+	var src := pts.duplicate()
+	if from_end:
+		src.reverse()
+	var out := PackedVector2Array([src[0]])
+	for i in src.size() - 1:
+		var d := src[i].distance_to(src[i + 1])
+		if want <= d:
+			out.append(src[i].lerp(src[i + 1], want / maxf(d, 0.001)))
+			break
+		want -= d
+		out.append(src[i + 1])
+	return out
 
 
 # ------------------------------------------------------------------ settings

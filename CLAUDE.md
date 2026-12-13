@@ -123,7 +123,11 @@ Output goes to `game/bin/`. Commit the rebuilt libraries along with the source c
 - The countdown starts on the first touch or the Start button; "Go now" opens the gate
   early. Drawing stops when the gate opens.
 - Retry keeps your lines (Undo and Clear remove them). Restart in the pause menu clears them.
-- You can't draw inside the start tank or in striped no-draw zones.
+- You can't draw inside the start tank (or on its walls) or in striped no-draw zones, but
+  you can draw anywhere around them. Drawing follows the finger's whole path and lays
+  line only where drawing is allowed: a stroke that starts inside a blocked area begins
+  where the finger leaves it, and a stroke that crosses one stops at its edge and starts
+  again on the far side. No ink is used inside blocked areas (Conor, 13 Dec 2026).
 - Personal bests (13 Dec 2026, after Conor's playtest): scores show one decimal, the
   result card says "New best!" or your best, and level tiles show your best. At 100% the
   chase becomes using the least ink (stored per level). Level select counts "Perfect
@@ -151,6 +155,11 @@ Output goes to `game/bin/`. Commit the rebuilt libraries along with the source c
   small stars beside the ink/timer bar light up live as the score passes 1, 2 and 3 stars
   (only once every ring is hit). Tutorial levels (with a `guide`) show a fingertip tracing
   the guide until the player draws. Level tiles pop in; locked tiles show their number.
+- Title loop (Conor's idea, 13 Dec 2026): the title sits still for about 2 seconds so it
+  can be read, a wobbly hand-drawn coral line sketches itself in, the word "Water"
+  melts into real simulated water that runs down the line into a bucket, the bucket's
+  plug slides open and it drains away behind the Play button, then the word fades back
+  and the loop repeats. The simulation is paused whenever the water is still.
 - Polish round 2 (13 Dec 2026): buttons carry icons drawn in code (`UI.draw_icon`), Settings
   uses on/off switches (`UI.toggle_row`), Pause is Resume / Restart / Levels plus one row of
   music, sound and vibration icons (a slash means off). 3 stars sets off a gold burst

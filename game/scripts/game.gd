@@ -50,6 +50,9 @@ var smooth_pt := Vector2.ZERO
 var ink_used := 0.0
 var ink_shake := 0.0
 var pencil_speed := 0.0
+var pen_pt := Vector2.ZERO # where the finger is (even over a blocked area)
+var pen_on := false # true while a line is being laid
+var tapped_line := -1 # the line started by the press itself (a tap leaves a dot)
 
 # Pour
 var countdown := COUNTDOWN
@@ -432,13 +435,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			if ink_used >= g.ink - 1.0:
 				ink_shake = 0.4
 				return
-			if _in_nodraw(p):
-				ink_shake = 0.2
-				return
 			drawing = true
 			smooth_pt = p
-			lines.append(PackedVector2Array([p]))
-			_push_segments()
+			pen_pt = p
+			pen_on = false
+			tapped_line = -1
+			if _in_nodraw(p):
+				# Starting inside a blocked area: no line and no ink until the finger leaves it.
+				ink_shake = 0.2
+			else:
+				lines.append(PackedVector2Array([p]))
+				pen_on = true
+				tapped_line = lines.size() - 1
+				_push_segments()
 			_update_bars()
 		else:
 			_end_stroke()
@@ -447,26 +456,63 @@ func _unhandled_input(event: InputEvent) -> void:
 		raw.x = clampf(raw.x, 2, Levels.W - 2)
 		raw.y = clampf(raw.y, 2, Levels.PLAY_H - 4)
 		smooth_pt = smooth_pt.lerp(raw, SMOOTH)
-		_add_point(smooth_pt)
+		_pen_to(smooth_pt)
 
 
-func _add_point(p: Vector2) -> void:
+## Follows the finger. The line is laid only where drawing is allowed: when the
+## finger crosses the start tank or a striped zone, the line stops at its edge
+## (no ink is used inside) and a new line starts where the finger comes out.
+func _pen_to(p: Vector2) -> void:
+	var from := pen_pt
+	if pen_on:
+		var line := lines[lines.size() - 1]
+		from = line[line.size() - 1]
+		if p.distance_to(from) < MIN_SEG:
+			return
+	var n := int(from.distance_to(p) / 4.0) + 1
+	var prev := from
+	var changed := false
+	for i in range(1, n + 1):
+		var q := from.lerp(p, float(i) / n)
+		var ok := not _in_nodraw(q)
+		if pen_on and not ok:
+			# Stop at the edge of the blocked area.
+			if not _append_point(prev):
+				return
+			_close_run()
+			ink_shake = maxf(ink_shake, 0.2)
+			changed = true
+		elif not pen_on and ok:
+			# Out again: a new line starts here.
+			lines.append(PackedVector2Array([q]))
+			pen_on = true
+			changed = true
+		prev = q
+	pen_pt = p
+	if pen_on:
+		var line := lines[lines.size() - 1]
+		if line[line.size() - 1].distance_to(p) > 1.0:
+			_append_point(p)
+			changed = true
+	if changed:
+		_push_segments()
+		_update_bars()
+
+
+## Adds a point to the current line, paying ink for it. Returns false when the
+## ink runs out (the stroke then ends).
+func _append_point(p: Vector2) -> bool:
 	var line := lines[lines.size() - 1]
 	var last := line[line.size() - 1]
 	var d := p.distance_to(last)
-	if d < MIN_SEG:
-		return
-	if _segment_hits_nodraw(last, p):
-		# Stop this stroke at the striped area; a new one starts once outside.
-		drawing = false
-		ink_shake = 0.2
-		Sfx.loop_level("pencil_loop", 0.0)
-		return
+	if d < 0.5:
+		return true
 	var left: float = g.ink - ink_used
 	if left <= 0.5:
 		drawing = false
+		pen_on = false
 		ink_shake = 0.4
-		return
+		return false
 	if d > left:
 		p = last + (p - last) * (left / d)
 		d = left
@@ -476,18 +522,32 @@ func _add_point(p: Vector2) -> void:
 	pencil_speed = 1.0
 	if g.ink - ink_used < g.ink * 0.15:
 		ink_shake = maxf(ink_shake, 0.12)
-	_push_segments()
+	return true
+
+
+## Ends the current run of line (at a blocked area). A run that never got past
+## its first point is dropped, so it costs nothing.
+func _close_run() -> void:
+	pen_on = false
+	var line := lines[lines.size() - 1]
+	if line.size() < 2:
+		lines.pop_back()
 
 
 func _end_stroke() -> void:
-	if drawing and lines.size() > 0:
+	if drawing and pen_on and lines.size() > 0:
 		var line := lines[lines.size() - 1]
 		if line.size() == 1:
-			# A tap makes a dot; keep it (it costs a little ink).
-			ink_used += 4.0
+			if tapped_line == lines.size() - 1:
+				# A tap makes a dot; keep it (it costs a little ink).
+				ink_used += 4.0
+			else:
+				lines.pop_back()
+				_push_segments()
 		else:
 			_reach_edge(line)
 	drawing = false
+	pen_on = false
 	Sfx.loop_level("pencil_loop", 0.0)
 	_update_bars()
 
