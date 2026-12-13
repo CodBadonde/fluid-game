@@ -15,7 +15,8 @@ enum { LOOK, COUNT, POUR, DONE }
 const COUNTDOWN := 5.0 # level rule 2
 const MIN_SEG := 12.0
 const SMOOTH := 0.5
-const POUR_MAX := 26.0 # seconds before we call the result anyway
+const POUR_MAX := 40.0 # seconds before we call the result anyway
+const TIME_WARN := 10.0 # show a "time left" countdown for the last seconds
 const RESULT_SCALE := 0.56
 
 var level_index := 0
@@ -52,6 +53,7 @@ var pencil_speed := 0.0
 var countdown := COUNTDOWN
 var pour_time := 0.0
 var calm_time := 0.0
+var check_goal := -1
 var check_timer := 0.0
 var shown_pct := 0.0
 var goal_count := 0
@@ -277,6 +279,11 @@ func reset_level(keep_lines := true) -> void:
 	countdown = COUNTDOWN
 	pour_time = 0.0
 	calm_time = 0.0
+	check_goal = -1
+	timed_out = false
+	if title_label:
+		title_label.text = "%s  %s" % [lv.id, lv.name]
+		title_label.add_theme_color_override("font_color", Pal.INK)
 	shown_pct = 0.0
 	goal_count = 0
 	last_goal_count = 0
@@ -519,6 +526,7 @@ func _process(delta: float) -> void:
 	if state == POUR:
 		pour_time += delta
 		_check_finished(delta)
+		_update_timer()
 	if state == DONE:
 		result_t += delta
 		star_pill.queue_redraw()
@@ -578,12 +586,27 @@ func _check_finished(delta: float) -> void:
 	check_timer = 0.0
 	var tank_empty: bool = sim == null or sim.count_in_rect(g.tank_rect) == 0
 	var still: bool = sim == null or sim.get_average_speed() < 0.25
-	if tank_empty and still:
+	# Only score once no more water is reaching the goal, so the last trickle
+	# down a long ramp still counts.
+	var goal_steady := goal_count == check_goal
+	check_goal = goal_count
+	if tank_empty and still and goal_steady:
 		calm_time += 0.25
 	else:
 		calm_time = 0.0
-	if calm_time >= 1.0 or pour_time > POUR_MAX:
+	if calm_time >= 1.5 or pour_time > POUR_MAX:
 		_finish()
+
+
+## Shows "Time left" for the last seconds of a long pour, so the cut-off is never a surprise.
+func _update_timer() -> void:
+	var left := POUR_MAX - pour_time
+	if left <= TIME_WARN and state == POUR:
+		title_label.text = "Time left  %d" % maxi(0, ceili(left))
+		title_label.add_theme_color_override("font_color", Pal.LINE if left <= 5.0 else Pal.INK)
+	elif title_label.text.begins_with("Time"):
+		title_label.text = "%s  %s" % [lv.id, lv.name]
+		title_label.add_theme_color_override("font_color", Pal.INK)
 
 
 func _update_drops(delta: float) -> void:
@@ -612,6 +635,10 @@ func _update_stats(delta: float) -> void:
 func _finish() -> void:
 	state = DONE
 	result_t = 0.0
+	timed_out = pour_time > POUR_MAX
+	# Freeze the water so the picture shows exactly what was counted.
+	if sim:
+		sim.paused = true
 	Sfx.loop_level("pour_loop", 0.0)
 	result_pct = 100.0 * goal_count / g.count
 	# Round the shown score the same way it is judged.
@@ -660,6 +687,11 @@ var r_levels: Button
 var r_save: Button
 var r_star_t := [0.0, 0.0, 0.0]
 var r_best: Label
+var r_level: Label
+## Water left outside the goal at the end. Single stray drops are too thin for
+## the water shader to show, so they are drawn as dots on the result screen.
+var stray: PackedVector2Array = PackedVector2Array()
+var timed_out := false
 var prev_best := -1.0
 var prev_ink := -1.0
 var ink_pct := 0.0
@@ -684,6 +716,9 @@ func _build_result() -> void:
 	result_box.add_child(r_sub)
 	r_best = UI.label("", 28, Pal.INK)
 	result_box.add_child(r_best)
+	r_level = UI.label("", 26, Pal.INK)
+	r_level.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	result_box.add_child(r_level)
 	r_retry = UI.button("Retry", _retry, "light", Vector2(0, 112), 42)
 	r_next = UI.button("Next", _next_level, "ink", Vector2(0, 112), 44)
 	r_levels = UI.button("Levels", func(): go_levels.emit(), "light", Vector2(0, 84), 32)
@@ -737,6 +772,9 @@ func _place_result() -> void:
 		r_levels.size.x = bw
 	star_pill.position = Vector2(w - 24 - 150, card_bottom + 22)
 	star_pill.size = Vector2(150, 64)
+	# Which world and level this was, top left under the picture.
+	r_level.position = Vector2(24, card_bottom + 14)
+	r_level.size = Vector2(240, 80)
 
 
 func _show_result(markers_ok: bool, prev_stars: int, total_before: int) -> void:
@@ -750,7 +788,15 @@ func _show_result(markers_ok: bool, prev_stars: int, total_before: int) -> void:
 	star_pill_count = total_before
 	r_star_t = [-1.0, -1.0, -1.0]
 	var missing := 100.0 - result_pct
-	if not passed:
+	var world_name: String = Levels.WORLDS[0]["name"]
+	r_level.text = "%s %s\n%s" % [world_name, lv.id, lv.name]
+	_update_stray()
+	var lost: int = g.count - goal_count
+	if timed_out and not passed:
+		r_msg.text = "Time's up"
+		r_sub.text = "Water must reach the goal within %d seconds" % int(POUR_MAX)
+		Sfx.play("fail", 0.0, -2.0)
+	elif not passed:
 		r_msg.text = "Not quite"
 		if not markers_ok:
 			r_sub.text = "Every gold ring needs water through it"
@@ -766,7 +812,10 @@ func _show_result(markers_ok: bool, prev_stars: int, total_before: int) -> void:
 			drops.append([Vector2(randf_range(gr.position.x, gr.end.x), gr.position.y + 40), Vector2(randf_range(-220, 220), randf_range(-620, -300)), 0.9])
 	elif result_pct >= 85.0:
 		r_msg.text = "Almost!"
-		r_sub.text = "Only %s%% missed" % _fmt_pct(missing)
+		if lost <= 30:
+			r_sub.text = "%d drop%s splashed out (%s%%)" % [lost, "" if lost == 1 else "s", _fmt_pct(missing)]
+		else:
+			r_sub.text = "Only %s%% missed" % _fmt_pct(missing)
 		Sfx.play("so_close")
 	else:
 		r_msg.text = "Level clear"
@@ -785,6 +834,22 @@ func _show_result(markers_ok: bool, prev_stars: int, total_before: int) -> void:
 	r_msg.pivot_offset = Vector2(r_msg.size.x * 0.5, 30)
 	r_msg.scale = Vector2(0.6, 0.6)
 	create_tween().tween_property(r_msg, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Finds water outside the goal so stray drops can be shown as dots.
+func _update_stray() -> void:
+	stray.clear()
+	if not sim or state != DONE:
+		return
+	var gr: Rect2 = g.goal
+	var pos: PackedVector2Array = sim.get_positions()
+	for p in pos:
+		if not gr.has_point(p):
+			stray.append(p)
+			if stray.size() >= 200:
+				break
+	if stray.size() >= 200:
+		stray.clear()  # lots of water outside: the water picture already shows it
 
 
 ## Scores show one decimal (97.4%) so small improvements count.
@@ -836,7 +901,8 @@ func _pop_best() -> void:
 
 
 func _fmt_pct(v: float) -> String:
-	if v < 1.0:
+	# One decimal, matching the score (98.6% scored = 1.4% missed).
+	if v < 10.0:
 		return "%.1f" % maxf(v, 0.1)
 	return str(int(round(v)))
 
@@ -962,7 +1028,7 @@ func _open_pause() -> void:
 
 func _close_pause() -> void:
 	paused = false
-	if sim:
+	if sim and state != DONE:
 		sim.paused = false
 	pause_box.visible = false
 
@@ -1091,6 +1157,10 @@ func _draw_front() -> void:
 		UI.draw_round_polyline(front, sh, Levels.LINE_R + 1, Pal.SHADOW)
 	for l in lines:
 		UI.draw_round_polyline(front, l, Levels.LINE_R + 1, Pal.LINE)
+	# Stray drops left outside the goal at the end (too thin to show as water)
+	if state == DONE:
+		for p in stray:
+			front.draw_circle(p, 9.0, Pal.WATER_DEEP, true, -1.0, true)
 	# Splash droplets (shrink instead of fading: no see-through effects)
 	for d in drops:
 		front.draw_circle(d[0], 7.0 * clampf(d[2] / 0.5, 0.2, 1.0), Pal.WATER, true, -1.0, true)

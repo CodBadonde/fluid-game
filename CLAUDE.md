@@ -124,7 +124,16 @@ Output goes to `game/bin/`. Commit the rebuilt libraries along with the source c
 - Personal bests (13 Dec 2026, after Conor's playtest): scores show one decimal, the
   result card says "New best!" or your best, and level tiles show your best. At 100% the
   chase becomes using the least ink (stored per level). Level select counts "Perfect
-  pours". Online leaderboards are a launch decision (see the hub).
+  pours".
+- Online leaderboards per level come at launch; Versus (PvP) moves later (Conor chose
+  this on 13 Dec 2026).
+- Fair scoring (13 Dec 2026, after Conor's "robbed at 99%" report): the score is taken
+  only once the start tank is empty, the water is still, AND no more water has reached
+  the goal for 1.5 seconds. The water then freezes, so the picture shows exactly what
+  was counted. Stray drops outside the goal are drawn as dots and the result says
+  "N drops splashed out". A pour is cut off after 40 seconds, with a "Time left"
+  countdown for the last 10. The result screen shows the world and level ("Spring 1-3").
+  Level 1-2's hint tells players the score counts once the water stops.
 
 ## Phone testing (web build)
 

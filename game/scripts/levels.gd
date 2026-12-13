@@ -44,7 +44,7 @@ const LIST := [
 	},
 	{
 		"id": "1-2", "name": "Switchback",
-		"hint": "You can draw more than one line",
+		"hint": "Use more than one line. The score counts once the water stops",
 		"count": 1100,
 		"tank": {"x": 420, "w": 240, "floor": 330, "gate_w": 90},
 		"goal": Rect2(400, 1000, 300, 300),

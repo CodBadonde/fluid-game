@@ -7,7 +7,7 @@ extends SceneTree
 ## 5. The designer solution fits in the ink and earns 3 stars.
 ## Prints "ALL LEVELS PASS" at the end if everything is fine.
 
-const STEPS_MAX := 1800
+const STEPS_MAX := 2400 # 40 s, same cut-off as the game
 
 
 func _initialize() -> void:
@@ -108,14 +108,18 @@ static func run_level(g: Dictionary, lines: Array) -> Dictionary:
 	sim.set_markers(PackedVector2Array(g.markers), mk_r)
 	var calm := 0
 	var steps := 0
+	var last_goal := -1
 	for f in STEPS_MAX:
 		sim.step_once()
 		steps = f
 		if f % 15 == 0:
 			var tank_empty: bool = sim.count_in_rect(g.tank_rect) == 0
-			if tank_empty and sim.get_average_speed() < 0.25:
+			var in_goal: int = sim.count_in_rect(g.goal)
+			var steady := in_goal == last_goal
+			last_goal = in_goal
+			if tank_empty and steady and sim.get_average_speed() < 0.25:
 				calm += 15
-				if calm >= 60:
+				if calm >= 90:
 					break
 			else:
 				calm = 0
