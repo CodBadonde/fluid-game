@@ -11,6 +11,7 @@ static var music_on := true
 static var sfx_on := true
 static var vibrate_on := true
 static var show_stats := false
+static var sound_style := "glass" # glass, wood or bubble (see Sfx.STYLES)
 static var loaded := false
 static var is_new := true # nothing saved yet: first launch
 
@@ -35,6 +36,7 @@ static func load_data() -> void:
 	sfx_on = d.get("sfx", true)
 	vibrate_on = d.get("vibrate", true)
 	show_stats = d.get("stats", false)
+	sound_style = d.get("style", "glass")
 
 
 static func save() -> void:
@@ -44,7 +46,7 @@ static func save() -> void:
 		return
 	f.store_string(JSON.stringify({
 		"version": 1, "stars": stars, "best": best, "ink": ink, "music": music_on,
-		"sfx": sfx_on, "vibrate": vibrate_on, "stats": show_stats}))
+		"sfx": sfx_on, "vibrate": vibrate_on, "stats": show_stats, "style": sound_style}))
 
 
 static func stars_of(id: String) -> int:

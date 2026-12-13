@@ -135,6 +135,13 @@ func _build_settings() -> void:
 			refresh.call())
 		refresh.call()
 		col.add_child(b)
+	# Sound style: tap to hear the next one.
+	var style_b := UI.button("", func(): pass, "light")
+	style_b.text = "Sound style: " + Sfx.style_name()
+	style_b.pressed.connect(func():
+		Sfx.next_style()
+		style_b.text = "Sound style: " + Sfx.style_name())
+	col.add_child(style_b)
 	var reset := UI.button("Reset progress", func(): pass, "light", Vector2(0, 90), 32)
 	reset.pressed.connect(func():
 		if reset_armed:
