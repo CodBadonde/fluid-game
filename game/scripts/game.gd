@@ -91,6 +91,9 @@ var star_pill: Control
 var star_pill_count := 0
 var star_pill_bump := 0.0
 var fps_low := 999.0
+var hud_stars: Control
+var hud_lit := 0
+var hud_pop: Array[float] = [0.0, 0.0, 0.0]
 
 
 func _ready() -> void:
@@ -198,6 +201,11 @@ func _build_ui() -> void:
 	ink_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ink_bar.draw.connect(_draw_ink_bar)
 	ui.add_child(ink_bar)
+	# Star targets beside the bar: they light up live as the score passes 1, 2 and 3 stars.
+	hud_stars = Control.new()
+	hud_stars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_stars.draw.connect(_draw_hud_stars)
+	ui.add_child(hud_stars)
 
 	# Bottom bar while drawing
 	bar_look = HBoxContainer.new()
@@ -243,7 +251,9 @@ func _place_ui() -> void:
 	pct_label.position = Vector2(right_x - 190, top_y + 12)
 	pct_label.size = Vector2(170, 84)
 	ink_bar.position = Vector2(left_x + 24, top_y + 104)
-	ink_bar.size = Vector2(w - 48, 26)
+	ink_bar.size = Vector2(w - 48 - 150, 26)
+	hud_stars.position = Vector2(right_x - 164, top_y + 92)
+	hud_stars.size = Vector2(150, 50)
 	for b in [bar_look, bar_pour]:
 		b.position = Vector2(left_x + 16, bottom_y - 116)
 		b.size = Vector2(w - 32, 104)
@@ -291,6 +301,8 @@ func reset_level(keep_lines := true) -> void:
 	flow = 0.0
 	gate_anim = 0.0
 	hits_so_far = 0
+	hud_lit = 0
+	hud_pop = [0.0, 0.0, 0.0]
 	drops.clear()
 	fps_low = 999.0
 	last_shown_count = 6
@@ -542,6 +554,7 @@ func _process(delta: float) -> void:
 	if not g.markers.is_empty():
 		back.queue_redraw()
 	ink_bar.queue_redraw()
+	_update_hud_stars(delta)
 	if SaveData.show_stats:
 		_update_stats(delta)
 	stats_label.visible = SaveData.show_stats
@@ -676,7 +689,7 @@ func _set_world_view(result: bool, instant := false) -> void:
 		var tw := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		tw.tween_property(world, "scale", target_scale, 0.45)
 		tw.tween_property(world, "position", target_pos, 0.45)
-	for n in [hint_label, title_label, pct_label, ink_bar, ui.get_node("PauseBtn")]:
+	for n in [hint_label, title_label, pct_label, ink_bar, hud_stars, ui.get_node("PauseBtn")]:
 		n.visible = not result
 	if not result:
 		_refresh_hud_text()
@@ -1106,7 +1119,12 @@ func _draw_back() -> void:
 	var gr: Rect2 = g.goal
 	back.draw_rect(gr, Pal.GLASS)
 	# Goal label + fill marks
-	back.draw_string(Pal.get_font(), Vector2(gr.position.x, gr.position.y - 18), "GOAL", HORIZONTAL_ALIGNMENT_CENTER, gr.size.x, 26, Pal.INK_SOFT)
+	var gc := Vector2(gr.get_center().x, gr.position.y - 26)
+	back.draw_string(Pal.get_font(), Vector2(gr.position.x, gc.y + 4), "GOAL", HORIZONTAL_ALIGNMENT_CENTER, gr.size.x, 30, Color(Pal.INK, 0.7))
+	# Little arrows either side point into the tank.
+	for side in [-1.0, 1.0]:
+		var ac := gc + Vector2(side * 66, -6)
+		back.draw_polyline(PackedVector2Array([ac + Vector2(-9, -5), ac + Vector2(0, 5), ac + Vector2(9, -5)]), Color(Pal.INK, 0.5), 5.0, true)
 	# No-draw zones: hatched (never colour alone)
 	for z in g.nodraw:
 		var rz: Rect2 = z
@@ -1186,6 +1204,9 @@ func _draw_front() -> void:
 	# Splash droplets (shrink instead of fading: no see-through effects)
 	for d in drops:
 		front.draw_circle(d[0], 7.0 * clampf(d[2] / 0.5, 0.2, 1.0), Pal.WATER, true, -1.0, true)
+	# Tutorial: a fingertip traces the dashed guide until the player draws.
+	if state == LOOK and lines.is_empty() and lv.has("guide") and not paused:
+		_draw_finger()
 	# Countdown bubble under the gate
 	if state == COUNT:
 		var c := ga.lerp(gb, 0.5) + Vector2(0, 62)
@@ -1243,3 +1264,60 @@ func _draw_ink_bar() -> void:
 		ink_bar.draw_line(c, c + Vector2(0, -8), Pal.INK, 3.0, true)
 		ink_bar.draw_line(c, c + Vector2(6, 0), Pal.INK, 3.0, true)
 		ink_bar.draw_line(c + Vector2(-4, -s.y * 0.5 - 9), c + Vector2(4, -s.y * 0.5 - 9), Pal.INK, 3.0, true)
+
+
+# ------------------------------------------------------------------ juice helpers
+
+func _draw_finger() -> void:
+	var pts := PackedVector2Array(lv.guide[0])
+	var cyc := fmod(Time.get_ticks_msec() / 1000.0, 2.4)
+	var k := clampf((cyc - 0.4) / 1.4, 0.0, 1.0)
+	k = k * k * (3.0 - 2.0 * k)
+	var total := Levels.line_length(pts)
+	var want := total * k
+	var trail := PackedVector2Array([pts[0]])
+	var pos := pts[0]
+	for i in range(pts.size() - 1):
+		var d := pts[i].distance_to(pts[i + 1])
+		if want <= d:
+			pos = pts[i].lerp(pts[i + 1], want / maxf(d, 0.001))
+			break
+		want -= d
+		trail.append(pts[i + 1])
+		pos = pts[i + 1]
+	trail.append(pos)
+	var press := 1.0 if cyc > 0.25 and cyc < 1.9 else 0.0
+	if press > 0.0 and k > 0.0:
+		UI.draw_round_polyline(front, trail, Levels.LINE_R + 1, Color(Pal.LINE, 0.55))
+	var r := 24.0 if press > 0.0 else 30.0
+	front.draw_circle(pos + Vector2(0, 4), r, Pal.SHADOW, true, -1.0, true)
+	front.draw_circle(pos, r, Pal.WHITE, true, -1.0, true)
+	front.draw_circle(pos, r, Pal.INK, false, 5.0, true)
+	if cyc < 0.4:
+		# Ripple as the finger presses down.
+		front.draw_circle(pos, r + 30.0 * (cyc / 0.4), Color(Pal.INK, 0.5 * (1.0 - cyc / 0.4)), false, 4.0, true)
+
+
+func _update_hud_stars(delta: float) -> void:
+	for i in 3:
+		hud_pop[i] = maxf(0.0, hud_pop[i] - delta * 3.0)
+	var lit := 0
+	if state == POUR or state == DONE:
+		var markers_ok := not marker_hit.has(false)
+		if markers_ok:
+			for i in 3:
+				if shown_pct >= g.stars[i]:
+					lit = i + 1
+	if lit > hud_lit and state == POUR:
+		for i in range(hud_lit, lit):
+			hud_pop[i] = 1.0
+		Sfx.play("star", [0, 4, 7][lit - 1], -10.0)
+	hud_lit = lit
+	hud_stars.queue_redraw()
+
+
+func _draw_hud_stars() -> void:
+	for i in 3:
+		var c := Vector2(30 + i * 46, 25)
+		var r := 19.0 * (1.0 + 0.5 * sin(hud_pop[i] * PI))
+		UI.draw_star(hud_stars, c, r, i < hud_lit)

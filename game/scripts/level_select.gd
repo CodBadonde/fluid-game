@@ -28,6 +28,12 @@ func build() -> void:
 		b.add_child(deco)
 		ui.add_child(b)
 		tiles.append(b)
+		# Tiles pop in one after another when the screen opens.
+		b.pivot_offset = Vector2(TILE, TILE) * 0.5
+		b.scale = Vector2(0.5, 0.5)
+		var tw := b.create_tween()
+		tw.tween_interval(0.18 + i * 0.035)
+		tw.tween_property(b, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func place() -> void:
@@ -91,6 +97,7 @@ func _draw_tile(ci: Control, i: int, open: bool, lv: Dictionary) -> void:
 		ci.draw_arc(c + Vector2(0, -14), 22, PI, TAU, 16, Pal.INK_SOFT, 8.0, true)
 		ci.draw_rect(Rect2(c + Vector2(-32, -12), Vector2(64, 52)), Pal.INK_SOFT)
 		ci.draw_circle(c + Vector2(0, 12), 7, Pal.WHITE)
+		ci.draw_string(f, Vector2(0, s.y - 18), lv.id, HORIZONTAL_ALIGNMENT_CENTER, s.x, 26, Pal.INK_SOFT)
 		return
 	if i == SaveData.next_level() and SaveData.stars_of(lv.id) == 0:
 		var pulse := 0.5 + 0.5 * sin(t * 4.0)

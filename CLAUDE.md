@@ -154,6 +154,14 @@ Output goes to `game/bin/`. Commit the rebuilt libraries along with the source c
   Bump `version/code` in the preset each time so it installs over the old one.
 - The app icon is `game/icon.png`, drawn in code by `tools/make_icon.py` in the Clean pour palette.
 
+- Polish pass (13 Dec 2026, "release quality" review): the title screen pour uses the real
+  water simulation, with the cup's walls in the simulation and drawn in front of the water,
+  so water can never show through or over the cup (tap the scene to pour again). Screens
+  change with a quick water wipe (under half a second; tools set `app.instant`). Three
+  small stars beside the ink/timer bar light up live as the score passes 1, 2 and 3 stars
+  (only once every ring is hit). Tutorial levels (with a `guide`) show a fingertip tracing
+  the guide until the player draws. Level tiles pop in; locked tiles show their number.
+
 ## Phone testing (web build)
 
 - The test link is https://claude.ai/artifact/PVhmtewe2yEaMnxks4hxUd (it held the physics

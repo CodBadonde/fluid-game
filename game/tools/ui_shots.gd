@@ -22,10 +22,11 @@ func _initialize() -> void:
 	SaveData.stars = {"1-1": 3, "1-2": 2, "1-3": 1}
 	SaveData.best = {"1-1": 100.0, "1-2": 91.3, "1-3": 62.0, "1-4": 5.0}
 	var app := App.new()
+	app.instant = true
 	root.add_child(app)
 	await process_frame
 	app.show_title()
-	for i in 30: await process_frame
+	for i in 240: await process_frame
 	await _snap(out, "title")
 	app.current.get("settings").visible = true
 	await _snap(out, "settings")
@@ -34,7 +35,7 @@ func _initialize() -> void:
 	await _snap(out, "levels")
 	var idx := Levels.index_of(lid)
 	app.show_level(idx)
-	for i in 20: await process_frame
+	for i in 60: await process_frame
 	await _snap(out, "look")
 	var game = app.current
 	for l in Levels.get_level(idx).solution:
