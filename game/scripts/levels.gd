@@ -212,7 +212,7 @@ const LIST := [
 		"tank": {"x": 240, "w": 240, "floor": 330, "gate_w": 90},
 		"goal": Rect2(220, 1050, 280, 250),
 		"keys": [{"at": Vector2(670, 760), "door": [Vector2(220, 1050), Vector2(500, 1050)]}],
-		"ink": 1100,
+		"ink": 1150,
 		"solution": [[Vector2(132, 390), Vector2(580, 657)], [Vector2(699, 852), Vector2(421, 1017)]],
 	},
 	{
@@ -223,7 +223,7 @@ const LIST := [
 		"goal": Rect2(520, 1000, 192, 300),
 		"traps": [Rect2(200, 1060, 280, 240)],
 		"keys": [{"at": Vector2(440, 700), "door": [Vector2(520, 1000), Vector2(712, 1000)]}],
-		"ink": 1100,
+		"ink": 950,
 		"solution": [[Vector2(40, 440), Vector2(347, 584)], [Vector2(300, 800), Vector2(599, 983)]],
 	},
 	{
@@ -235,7 +235,7 @@ const LIST := [
 		"walls": [[Vector2(720, 560), Vector2(250, 690)]],
 		"traps": [Rect2(8, 1060, 300, 240)],
 		"keys": [{"at": Vector2(400, 480), "door": [Vector2(244, 450), Vector2(244, 706)]}],
-		"ink": 900,
+		"ink": 1050,
 		"solution": [[Vector2(571, 418), Vector2(385, 465)], [Vector2(44, 794), Vector2(588, 1018)]],
 	},
 	{
@@ -259,7 +259,7 @@ const LIST := [
 		"traps": [Rect2(330, 1080, 240, 220)],
 		"nodraw": [Rect2(150, 560, 420, 300)],
 		"keys": [{"at": Vector2(650, 880), "door": [Vector2(8, 1000), Vector2(288, 1000)]}],
-		"ink": 1000,
+		"ink": 900,
 		"solution": [[Vector2(500, 430), Vector2(640, 520)], [Vector2(712, 930), Vector2(240, 985)]],
 	},
 	{
@@ -298,7 +298,7 @@ const LIST := [
 		"walls": [[Vector2(126, 860), Vector2(480, 785)], [Vector2(480, 785), Vector2(492, 745)]],
 		"traps": [Rect2(540, 1060, 172, 240)],
 		"movers": [{"slider": [Vector2(120, 700), Vector2(120, 870)], "move": Vector2(0, -170), "period": 5.0}],
-		"ink": 900,
+		"ink": 400,
 		"solution": [[Vector2(712, 522), Vector2(450, 640)]],
 	},
 	{
@@ -313,7 +313,7 @@ const LIST := [
 			{"slider": [Vector2(606, 545), Vector2(606, 648)], "move": Vector2(0, -130), "period": 4.0},
 			{"slider": [Vector2(255, 790), Vector2(255, 908)], "move": Vector2(0, -150), "period": 5.0},
 		],
-		"ink": 700,
+		"ink": 400,
 		"solution": [[Vector2(12, 450), Vector2(270, 489)]],
 	},
 	{
@@ -335,7 +335,7 @@ const LIST := [
 		"goal": Rect2(420, 1000, 292, 300),
 		"traps": [Rect2(8, 1060, 300, 240)],
 		"movers": [{"wheel": Vector2(200, 650), "r": 90, "arms": 3, "speed": -1.5}],
-		"ink": 800,
+		"ink": 550,
 		"solution": [[Vector2(40, 440), Vector2(420, 560)]],
 	},
 	{
@@ -362,7 +362,7 @@ const LIST := [
 		"traps": [Rect2(330, 1060, 382, 240)],
 		"keys": [{"at": Vector2(440, 640), "door": [Vector2(8, 1000), Vector2(288, 1000)]}],
 		"movers": [{"wheel": Vector2(200, 620), "r": 90, "arms": 4, "speed": 1.6}],
-		"ink": 900,
+		"ink": 650,
 		"solution": [[Vector2(712, 760), Vector2(300, 960)]],
 	},
 	{
@@ -374,7 +374,7 @@ const LIST := [
 		"walls": [[Vector2(100, 690), Vector2(620, 720)]],
 		"traps": [Rect2(420, 1060, 292, 240)],
 		"movers": [{"slider": [Vector2(130, 630), Vector2(130, 682)], "move": Vector2(420, 15), "period": 9.0}],
-		"ink": 900,
+		"ink": 600,
 		"solution": [[Vector2(712, 780), Vector2(320, 960)]],
 	},
 	{
@@ -390,7 +390,7 @@ const LIST := [
 			{"wheel": Vector2(560, 600), "r": 90, "arms": 3, "speed": -1.5},
 			{"slider": [Vector2(476, 760), Vector2(476, 868)], "move": Vector2(0, -150), "period": 5.0},
 		],
-		"ink": 1100,
+		"ink": 600,
 		"solution": [[Vector2(436, 592), Vector2(211, 620)], [Vector2(19, 613), Vector2(149, 773)]],
 	},
 	{
@@ -403,7 +403,7 @@ const LIST := [
 		"markers": [Vector2(190, 680), Vector2(530, 680)],
 		"keys": [{"at": Vector2(360, 910), "door": [Vector2(200, 990), Vector2(520, 990)]}],
 		"movers": [{"wheel": Vector2(360, 600), "r": 80, "arms": 2, "speed": 1.2}],
-		"ink": 1500,
+		"ink": 1000,
 		"solution": [[Vector2(12, 648), Vector2(330, 880)], [Vector2(712, 680), Vector2(433, 865)]],
 	},
 ]
