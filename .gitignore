@@ -1,0 +1,10 @@
+# Godot
+.godot/
+*.import
+# Build output
+build/
+native/.sconsign*.dblite
+native/src/*.o
+native/src/*.os
+*.o
+*.os
