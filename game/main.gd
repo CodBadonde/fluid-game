@@ -11,8 +11,8 @@ const LINE_R := 5.0
 const PEG_R := 9.0
 const INK_MAX := 2200.0
 const MIN_SEG := 14.0
-const COUNTS := [500, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 8000]
-const COUNTDOWN := 3.0
+const COUNTS := [500, 1000, 1500, 2000, 2500, 3000, 4000]
+const COUNTDOWN := 5.0
 
 const COL_WALL := Color("2b3448")
 const COL_LINE := Color("ff6b5b")
@@ -34,8 +34,11 @@ var lines: Array[PackedVector2Array] = []
 var drawing := false
 var ink_used := 0.0
 
-var tank_spawn := Rect2(150, 30, 420, 522)
-var goal_rect := Rect2(447, 1100, 226, 213)
+var tank_spawn := Rect2(150, 30, 420, 410)
+# Level rule: the goal must hold ALL the water. This one holds ~4,000
+# particles with room to spare, and the count area reaches the floor.
+const GOAL_TOP := 990.0
+var goal_rect := Rect2(222, GOAL_TOP, 476, PLAY_H - GOAL_TOP)
 
 var stats_label: Label
 var count_label: Label
@@ -58,19 +61,20 @@ func _ready() -> void:
 func _build_level() -> void:
 	var w := func(a: Vector2, b: Vector2): walls.append(PackedVector2Array([a, b]))
 	# Start tank (gate in the middle of its floor)
-	w.call(Vector2(140, -60), Vector2(140, 560))
-	w.call(Vector2(580, -60), Vector2(580, 560))
-	w.call(Vector2(140, 560), Vector2(300, 560))
-	w.call(Vector2(420, 560), Vector2(580, 560))
+	# Level rule: start tanks have a funnel floor so every drop drains out.
+	w.call(Vector2(140, -60), Vector2(140, 440))
+	w.call(Vector2(580, -60), Vector2(580, 440))
+	w.call(Vector2(140, 440), Vector2(300, 560))
+	w.call(Vector2(580, 440), Vector2(420, 560))
 	# Ramp under the gate that sends water the wrong way (left)
 	w.call(Vector2(470, 690), Vector2(170, 790))
 	# Shelf in the middle
-	w.call(Vector2(230, 1000), Vector2(400, 1000))
+	w.call(Vector2(240, 900), Vector2(380, 900))
 	# Goal tank, bottom right
-	w.call(Vector2(440, 1100), Vector2(440, PLAY_H))
-	w.call(Vector2(680, 1100), Vector2(680, PLAY_H))
+	w.call(Vector2(220, GOAL_TOP), Vector2(220, PLAY_H))
+	w.call(Vector2(700, GOAL_TOP), Vector2(700, PLAY_H))
 	# A few pegs to splash off
-	for p in [Vector2(560, 860), Vector2(620, 920), Vector2(500, 920), Vector2(560, 980), Vector2(90, 1060), Vector2(150, 1120)]:
+	for p in [Vector2(560, 790), Vector2(620, 845), Vector2(500, 845), Vector2(560, 900), Vector2(70, 900), Vector2(130, 950)]:
 		pegs.append(p)
 
 

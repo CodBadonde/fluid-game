@@ -22,6 +22,16 @@ player draws lines to guide it into the goal tank.
 - Controls: −/+ change the particle count, Reset, Clear lines, draw with a
   finger or mouse (limited ink, shown by the red bar).
 
+### Level rules (apply to every level)
+
+1. Start tanks have a funnel floor, so every drop drains out once the gate opens.
+2. The countdown before the gate opens is 5 seconds, so there's time to draw.
+3. The goal tank must hold 100% of the water with room to spare, and its
+   count area reaches the floor, so a perfect run reads 100%.
+
+`game/tools/rules_check.gd` checks rules 1 and 3 headless:
+`godot --headless --path game -s res://tools/rules_check.gd`
+
 ### Building
 
 Requires Godot 4.7, Python + SCons, and for the web build Emscripten.
