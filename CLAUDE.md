@@ -89,14 +89,15 @@ It must end with `ALL LEVELS PASS`.
 ### Building the extension
 
 The web library must be built with Emscripten 4.0.11 (the version Godot 4.7's web
-templates use). Android needs the Android SDK and NDK, which this cloud environment can't
-download yet (dl.google.com is blocked).
+templates use). Android uses NDK 28.1.13356709 (godot-cpp's default) and the Android SDK
+from dl.google.com, which the cloud environment can now reach.
 
 ```sh
 git submodule update --init
 cd native
 scons platform=linux target=template_debug                 # desktop (or windows / macos)
 scons platform=web target=template_release threads=no      # web, single-threaded
+ANDROID_HOME=/opt/android-sdk scons platform=android arch=arm64 target=template_debug    # and template_release
 ```
 
 Output goes to `game/bin/`. Commit the rebuilt libraries along with the source change.
@@ -140,6 +141,16 @@ Output goes to `game/bin/`. Commit the rebuilt libraries along with the source c
   of a side edge seals to the edge, and a goal beside an edge gets a short lip, because
   single drops were slipping through those gaps. Every level's designer solution now
   scores 100%; keep it that way (100% must be reachable on every level).
+
+## Phone testing (Android APK)
+
+- Export with the "Android" preset (arm64 only, no Gradle build, package
+  `com.drawntowater.game`). Needs Godot 4.7's export templates and, in the editor
+  settings, the Android SDK path and a debug keystore.
+  `godot --headless --path game --export-debug "Android" ../build/android/DrawnToWater.apk`
+- Put the APK in the project files under `builds/` and give Conor phone install steps.
+  Bump `version/code` in the preset each time so it installs over the old one.
+- The app icon is `game/icon.png`, drawn in code by `tools/make_icon.py` in the Clean pour palette.
 
 ## Phone testing (web build)
 
