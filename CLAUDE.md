@@ -95,8 +95,8 @@ Output goes to `game/bin/`. Commit the rebuilt libraries along with the source c
 
 ## Art direction: "Clean pour"
 
-Clean pour is the recommended look, but Conor hasn't made the final pick yet. See
-https://claude.ai/artifact/318HhgsQpSxhiCWbruJstv. Until Conor decides otherwise:
+Clean pour is the locked art style. Conor chose it on 13 December 2026. Full guide:
+https://claude.ai/artifact/318HhgsQpSxhiCWbruJstv
 
 - Flat, rounded shapes on a calm light background. Everything is drawn in code, with
   no hand-painted or AI-generated art in the game.
