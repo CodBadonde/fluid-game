@@ -9,7 +9,8 @@ class_name Levels
 const W := 720.0
 const PLAY_H := 1320.0
 const WALL_R := 7.0
-const EDGE_SNAP := 30.0 # a line end this close to a side edge seals to it
+const EDGE_SNAP := 60.0 # a line end this close to a side edge seals to it
+const GAP_SEAL := 26.0 # a line end this close to a wall or another line joins it
 const LINE_R := 6.0
 const PEG_R := 10.0
 const MARKER_R := 42.0
@@ -238,14 +239,47 @@ static func segments(g: Dictionary, lines: Array, gate_open: bool) -> Array:
 			pts.append(l[0]); pts.append(l[0]); radii.append(LINE_R)
 		for i in range(l.size() - 1):
 			pts.append(l[i]); pts.append(l[i + 1]); radii.append(LINE_R)
-		# A line drawn up to a screen edge seals against it. Otherwise single
-		# drops squeeze through the thin gap and run down the edge.
-		if l.size() > 0:
-			for p in [l[0], l[l.size() - 1]]:
-				var e := _edge_point(p)
-				if e != p:
-					pts.append(p); pts.append(e); radii.append(LINE_R)
+	# Line ends that stop just short of a screen edge, a wall or another line
+	# are joined to it, so water can't squeeze through the small gap.
+	for sl in seals(g, lines):
+		pts.append(sl[0]); pts.append(sl[1]); radii.append(LINE_R)
 	return [pts, radii]
+
+
+## Short joins from each line end to a nearby screen edge, wall or other line.
+static func seals(g: Dictionary, lines: Array) -> Array:
+	var out: Array = []
+	for li in lines.size():
+		var l: PackedVector2Array = lines[li]
+		if l.is_empty():
+			continue
+		var ends := [l[0]] if l.size() == 1 else [l[0], l[l.size() - 1]]
+		for p in ends:
+			var e: Vector2 = _edge_point(p)
+			if e != p:
+				out.append([p, e])
+				continue
+			var best := GAP_SEAL
+			var q: Vector2 = p
+			for w in g.walls:
+				var c := Geometry2D.get_closest_point_to_segment(p, w[0], w[1])
+				var d: float = p.distance_to(c) - WALL_R
+				if d < best:
+					best = d
+					q = c
+			for lj in lines.size():
+				if lj == li:
+					continue
+				var o: PackedVector2Array = lines[lj]
+				for k in range(o.size() - 1):
+					var c := Geometry2D.get_closest_point_to_segment(p, o[k], o[k + 1])
+					var d: float = p.distance_to(c) - LINE_R
+					if d < best:
+						best = d
+						q = c
+			if q != p and best > 1.0:
+				out.append([p, q])
+	return out
 
 
 static func _edge_point(p: Vector2) -> Vector2:

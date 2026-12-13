@@ -34,17 +34,17 @@ var swoosh := 0.0
 
 
 func build() -> void:
-	var play_btn := UI.button("Play", func(): play.emit(), "ink", Vector2(440, 124), 54)
+	var play_btn := UI.button("Play", func(): play.emit(), "ink", Vector2(440, 124), 54, "play")
 	play_btn.name = "Play"
 	ui.add_child(play_btn)
 	var nxt: Dictionary = Levels.get_level(SaveData.next_level())
 	var sub := UI.label("Level %s  %s" % [nxt.id, nxt.name], 28, Pal.INK_SOFT)
 	sub.name = "Sub"
 	ui.add_child(sub)
-	var lv_btn := UI.button("Levels", func(): levels.emit(), "light", Vector2(440, 104), 42)
+	var lv_btn := UI.button("Levels", func(): levels.emit(), "light", Vector2(440, 104), 42, "levels")
 	lv_btn.name = "Levels"
 	ui.add_child(lv_btn)
-	var set_btn := UI.button("Settings", _open_settings, "light", Vector2(440, 104), 42)
+	var set_btn := UI.button("Settings", _open_settings, "light", Vector2(440, 104), 42, "settings")
 	set_btn.name = "Settings"
 	ui.add_child(set_btn)
 	_build_pour()
@@ -57,8 +57,8 @@ func _build_pour() -> void:
 	water_vp.transparent_bg = true
 	water_vp.disable_3d = true
 	water_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	water_vp.canvas_transform = Transform2D.IDENTITY.scaled(Vector2(0.5, 0.5))
 	add_child(water_vp)
+	water_vp.canvas_transform = Transform2D.IDENTITY.scaled(Vector2(0.5, 0.5))
 	var view := Sprite2D.new()
 	view.centered = false
 	view.texture = water_vp.get_texture()
@@ -192,7 +192,7 @@ func _draw() -> void:
 	# Glass behind the water.
 	draw_colored_polygon(_tank_poly(), Pal.GLASS)
 	draw_rect(CUP, Pal.GLASS)
-	star_pill(self, Vector2(right_x - 24, top_y + 28), "%d / %d" % [SaveData.total_stars(), Levels.count() * 3])
+	star_pill(self, Vector2(right_x - 24, safe_top + 28), "%d / %d" % [SaveData.total_stars(), Levels.count() * 3])
 
 
 func _tank_poly() -> PackedVector2Array:
@@ -235,39 +235,32 @@ func _build_settings() -> void:
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	settings.add_child(shade)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 18)
+	col.add_theme_constant_override("separation", 14)
 	col.set_anchors_preset(Control.PRESET_CENTER)
-	col.custom_minimum_size = Vector2(500, 0)
-	col.position = Vector2(-250, -470)
+	col.custom_minimum_size = Vector2(540, 0)
+	col.position = Vector2(-270, -560)
 	settings.add_child(col)
 	col.add_child(UI.label("Settings", 64))
 	var rows := [
-		["Music", func(): return SaveData.music_on, func(): SaveData.music_on = not SaveData.music_on; Sfx.update_music()],
-		["Sounds", func(): return SaveData.sfx_on, func(): SaveData.sfx_on = not SaveData.sfx_on],
-		["Vibration", func(): return SaveData.vibrate_on, func(): SaveData.vibrate_on = not SaveData.vibrate_on],
-		["Show FPS", func(): return SaveData.show_stats, func(): SaveData.show_stats = not SaveData.show_stats],
+		["Music", "music", func(): return SaveData.music_on, func():
+			SaveData.music_on = not SaveData.music_on
+			Sfx.update_music()],
+		["Sounds", "sound", func(): return SaveData.sfx_on, func(): SaveData.sfx_on = not SaveData.sfx_on],
+		["Vibration", "vibrate", func(): return SaveData.vibrate_on, func(): SaveData.vibrate_on = not SaveData.vibrate_on],
+		["Calm motion", "motion", func(): return SaveData.reduce_motion, func(): SaveData.reduce_motion = not SaveData.reduce_motion],
+		["Show FPS", "stats", func(): return SaveData.show_stats, func(): SaveData.show_stats = not SaveData.show_stats],
 		# Test build only: stands in for buying the full game until store purchases exist.
-		["Full game (test)", func(): return SaveData.full_game, _toggle_full_game],
+		["Full game (test)", "star", func(): return SaveData.full_game, _toggle_full_game],
 	]
 	for row in rows:
-		var b := UI.button("", func(): pass, "light")
-		var name: String = row[0]
-		var getter: Callable = row[1]
-		var toggler: Callable = row[2]
-		var refresh := func(): b.text = "%s: %s" % [name, "on" if getter.call() else "off"]
-		b.pressed.connect(func():
-			toggler.call()
-			SaveData.save()
-			refresh.call())
-		refresh.call()
-		col.add_child(b)
+		col.add_child(UI.toggle_row(row[0], row[1], row[2], row[3]))
 	# Sound style: tap to hear the next one.
-	var style_b := UI.button("", func(): pass, "light")
+	var style_b := UI.button(Sfx.style_label(), func(): pass, "light", Vector2(0, 96), 36, "style")
 	style_btn = style_b
-	style_b.text = Sfx.style_label()
 	style_b.pressed.connect(func():
 		Sfx.next_style()
-		style_b.text = Sfx.style_label())
+		style_b.text = Sfx.style_label()
+		style_b.get_node("Icon").queue_redraw())
 	col.add_child(style_b)
 	var reset := UI.button("Reset progress", func(): pass, "light", Vector2(0, 90), 32)
 	reset.pressed.connect(func():
@@ -294,9 +287,11 @@ func _toggle_full_game() -> void:
 	SaveData.full_game = not SaveData.full_game
 	Sfx.reset_shown()
 	style_btn.text = Sfx.style_label()
+	style_btn.get_node("Icon").queue_redraw()
 
 
 func _open_settings() -> void:
 	Sfx.reset_shown()
 	style_btn.text = Sfx.style_label()
+	style_btn.get_node("Icon").queue_redraw()
 	settings.visible = true

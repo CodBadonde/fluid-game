@@ -13,7 +13,7 @@ var t := 0.0
 
 
 func build() -> void:
-	var back_btn := UI.button("Back", func(): back.emit(), "light", Vector2(150, 84), 32)
+	var back_btn := UI.button("Back", func(): back.emit(), "light", Vector2(170, 84), 32, "back")
 	back_btn.name = "Back"
 	ui.add_child(back_btn)
 	for i in Levels.count():
@@ -30,6 +30,8 @@ func build() -> void:
 		tiles.append(b)
 		# Tiles pop in one after another when the screen opens.
 		b.pivot_offset = Vector2(TILE, TILE) * 0.5
+		if SaveData.reduce_motion:
+			continue
 		b.scale = Vector2(0.5, 0.5)
 		var tw := b.create_tween()
 		tw.tween_interval(0.18 + i * 0.035)
@@ -38,13 +40,13 @@ func build() -> void:
 
 func place() -> void:
 	var bb: Control = ui.get_node("Back")
-	bb.position = Vector2(left_x + 20, top_y + 24)
+	bb.position = Vector2(left_x + 20, safe_top + 24)
 	bb.size = bb.custom_minimum_size
 	var grid_w := COLS * TILE + (COLS - 1) * GAP
 	var x0 := 360 - grid_w * 0.5
 	var rows := ceili(Levels.count() / float(COLS))
 	var grid_h := rows * TILE + (rows - 1) * GAP
-	var y0 := maxf(top_y + 300, 720 - grid_h * 0.5 + 80)
+	var y0 := maxf(safe_top + 300, 720 - grid_h * 0.5 + 80)
 	for i in tiles.size():
 		var r := i / COLS
 		var c := i % COLS
@@ -67,11 +69,11 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	draw_background()
 	var f := Pal.get_font()
-	draw_string(f, Vector2(0, top_y + 190), "World 1  ·  %s" % Levels.WORLDS[0].name, HORIZONTAL_ALIGNMENT_CENTER, 720, 56, Pal.INK)
-	star_pill(self, Vector2(right_x - 24, top_y + 34), "%d / %d" % [SaveData.total_stars(), Levels.count() * 3])
+	draw_string(f, Vector2(0, safe_top + 190), "World 1  ·  %s" % Levels.WORLDS[0].name, HORIZONTAL_ALIGNMENT_CENTER, 720, 56, Pal.INK)
+	star_pill(self, Vector2(right_x - 24, safe_top + 34), "%d / %d" % [SaveData.total_stars(), Levels.count() * 3])
 	# Completionist count: levels poured at 100%.
-	draw_drop(self, Vector2(250, top_y + 252), 16, true)
-	draw_string(f, Vector2(274, top_y + 264), "Perfect pours  %d / %d" % [SaveData.perfect_count(), Levels.count()], HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Pal.INK)
+	draw_drop(self, Vector2(250, safe_top + 252), 16, true)
+	draw_string(f, Vector2(274, safe_top + 264), "Perfect pours  %d / %d" % [SaveData.perfect_count(), Levels.count()], HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Pal.INK)
 
 
 ## A water drop with a tick: the badge for a 100% pour.

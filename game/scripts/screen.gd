@@ -5,6 +5,8 @@ extends Node2D
 
 var top_y := 0.0
 var bottom_y := 1440.0
+var safe_top := 0.0
+var safe_bottom := 1440.0
 var left_x := 0.0
 var right_x := 720.0
 var ui: Control
@@ -36,6 +38,10 @@ func _layout() -> void:
 	right_x = 720.0 + ox
 	top_y = -oy
 	bottom_y = 1440.0 + oy
+	# Keep text and buttons clear of the camera hole and rounded corners.
+	var ins := Pal.safe_insets(get_viewport())
+	safe_top = top_y + ins.x
+	safe_bottom = bottom_y - ins.y
 
 
 ## Override: create controls.

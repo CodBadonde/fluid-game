@@ -39,7 +39,7 @@ func _ready() -> void:
 
 
 func _swap(n: Node) -> void:
-	if current == null or instant:
+	if current == null or instant or SaveData.reduce_motion:
 		if current:
 			current.queue_free()
 		current = n

@@ -139,20 +139,10 @@ Output goes to `game/bin/`. Commit the rebuilt libraries along with the source c
   flows, and "Time left" shows for the last 10 seconds. The result screen shows the world and level ("Spring 1-3").
   Level 1-2's hint tells players the score counts once the water stops.
 - Slippier water (13 Dec 2026, Conor: "small droplets have too much drag"): wall and
-  line friction is 0.02 (was 0.05), set in `Levels.make_sim()`. A line end within 30 px
-  of a side edge seals to the edge, and a goal beside an edge gets a short lip, because
+  line friction is 0.02 (was 0.05), set in `Levels.make_sim()`. A line end near a side
+  edge seals to the edge (see Phone screen rules), and a goal beside an edge gets a short lip, because
   single drops were slipping through those gaps. Every level's designer solution now
   scores 100%; keep it that way (100% must be reachable on every level).
-
-## Phone testing (Android APK)
-
-- Export with the "Android" preset (arm64 only, no Gradle build, package
-  `com.drawntowater.game`). Needs Godot 4.7's export templates and, in the editor
-  settings, the Android SDK path and a debug keystore.
-  `godot --headless --path game --export-debug "Android" ../build/android/DrawnToWater.apk`
-- Put the APK in the project files under `builds/` and give Conor phone install steps.
-  Bump `version/code` in the preset each time so it installs over the old one.
-- The app icon is `game/icon.png`, drawn in code by `tools/make_icon.py` in the Clean pour palette.
 
 - Polish pass (13 Dec 2026, "release quality" review): the title screen pour uses the real
   water simulation, with the cup's walls in the simulation and drawn in front of the water,
@@ -161,6 +151,38 @@ Output goes to `game/bin/`. Commit the rebuilt libraries along with the source c
   small stars beside the ink/timer bar light up live as the score passes 1, 2 and 3 stars
   (only once every ring is hit). Tutorial levels (with a `guide`) show a fingertip tracing
   the guide until the player draws. Level tiles pop in; locked tiles show their number.
+- Polish round 2 (13 Dec 2026): buttons carry icons drawn in code (`UI.draw_icon`), Settings
+  uses on/off switches (`UI.toggle_row`), Pause is Resume / Restart / Levels plus one row of
+  music, sound and vibration icons (a slash means off). 3 stars sets off a gold burst
+  (`_celebrate`). Unfilled rings pulse before the pour. "Calm motion" turns off shake,
+  wipes and tile pops.
+
+### Phone screen rules (Conor's S25 Ultra playtest, 13 Dec 2026)
+
+- **Camera holes and rounded corners:** every screen places text and buttons inside
+  `safe_top` / `safe_bottom` (from `Pal.safe_insets`); only backgrounds fill the whole
+  screen. Test with `Pal.test_insets` in screenshot tools.
+- **No gaps for water to squeeze through:** a line end within 60 px (`EDGE_SNAP`) of a side
+  edge seals to it, a stroke heading for a side edge that stops within 140 px is carried on
+  to the edge (phones swallow the last bit of a drag there), and a line end within 26 px
+  (`GAP_SEAL`) of a wall or another line joins it. Joins are drawn in the line colour.
+- **Edges are always visible:** wherever the screen shows more than the play area (below
+  the floor, or beside it on wide screens), that space is hatched and the edge is drawn
+  as an ink wall. Water must never stop against something the player can't see.
+
+
+## Phone testing (Android APK)
+
+- Export with the "Android" preset (arm64 only, no Gradle build, package
+  `com.drawntowater.game`). Needs Godot 4.7's export templates and, in the editor
+  settings, the Android SDK path and a debug keystore.
+  `godot --headless --path game --export-debug "Android" ../build/android/DrawnToWater.apk`
+- Sign with the debug keystore kept in the project files (`builds/debug.keystore`, user
+  `androiddebugkey`, password `android`) so each new APK installs over the last one.
+  v0.2 used a different key, so v0.3 needs the old app uninstalled once.
+- Put the APK in the project files under `builds/` and give Conor phone install steps.
+  Bump `version/code` in the preset each time so it installs over the old one.
+- The app icon is `game/icon.png`, drawn in code by `tools/make_icon.py` in the Clean pour palette.
 
 ## Phone testing (web build)
 
