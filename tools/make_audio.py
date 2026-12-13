@@ -336,8 +336,8 @@ def make_sfx(style, d):
 # puzzle-game music is a short loop that repeats.
 MUSIC = {
     "spring": dict(bpm=72, voice=lambda f: keys(f, 1.8, 0.9), vel=(0.22, 0.13), pad=0.05, drips=True, rest=0.3),
-    "summer": dict(bpm=66, voice=lambda f: marimba(f, 1.4, 0.5), vel=(0.26, 0.16), pad=0.035, drips=False, rest=0.35),
-    "autumn": dict(bpm=84, voice=lambda f: pluck(f, 0.9, 0.25), vel=(0.24, 0.15), pad=0.03, drips=True, rest=0.4, bubbly=True),
+    "coast": dict(bpm=66, voice=lambda f: marimba(f, 1.4, 0.5), vel=(0.26, 0.16), pad=0.035, drips=False, rest=0.35),
+    "peaks": dict(bpm=84, voice=lambda f: pluck(f, 0.9, 0.25), vel=(0.24, 0.15), pad=0.03, drips=True, rest=0.4, bubbly=True),
 }
 
 def make_music(world, d):
@@ -409,7 +409,7 @@ def main():
     import sys
     os.makedirs(OUT, exist_ok=True)
     if len(sys.argv) > 2 and sys.argv[1] == "music":
-        # Only remake some worlds' music: python3 tools/make_audio.py music summer autumn
+        # Only remake some worlds' music: python3 tools/make_audio.py music coast peaks
         md = os.path.join(OUT, "music")
         for world in sys.argv[2:]:
             rng = np.random.default_rng(7)

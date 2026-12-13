@@ -69,6 +69,35 @@ It must end with `ALL LEVELS PASS`.
 - Water splashes back up a ramp and runs down the screen edges. Put a ramp's high end
   against a wall or screen edge, and let goal tanks reach the edge they sit beside.
 
+## Worlds and mechanics (built 13-14 Dec 2026, for Conor's review)
+
+- 10 levels per world (`Levels.LEVELS_PER_WORLD`). Level ids are `<world>-<n>`. Each
+  world swaps only its two background tones and its scene (`Scenery`, by world index:
+  meadow, coast, mountains, dunes) and has its own music.
+- **World 1 Spring:** lines, walls, gold rings, pegs, no-draw zones.
+- **World 2 Coast (free tier with World 1):** *traps* (striped open tanks with a cross
+  badge: water that lands in them is lost) from 2-1, and *key rings* from 2-4 (a gold
+  ring with a key drawn in it; once 10% of the water has passed through, its door, a
+  wall with gold studs and a padlock, slides open). A dotted line links each key to
+  its door. Keys don't count towards stars; they just open the way.
+- **World 3 Peaks:** *sliders* (bars that glide to a point and back) from 3-1 and
+  *wheels* (spinning arms that fling water the way they turn) from 3-4. Moving parts
+  start when the gate opens and run on the water's own clock (steps simulated), so a
+  Retry plays out exactly the same and a slow phone sees the same pour, just slower.
+  Their whole path is a no-draw area (hatched rect for sliders, a circle with arrows for
+  wheels), so a drawn line never crosses a moving part.
+- Pacing (Cut the Rope / Happy Glass style): a new idea is shown alone on an easy level
+  with a hint (2-1, 2-4, 3-1, 3-4), practised for two or three levels, mixed with older
+  ideas, a "breather" level after a hard one (3-3), and a capstone with more water at
+  10 (2-10 High tide, 3-10 Summit).
+- Level select shows one world at a time with arrows beside the world name (the
+  grid-or-map choice is still open with Conor).
+- Code: mechanics data and physics are in `levels.gd` (`static_segments`,
+  `add_movers`, `update_doors`, `sim_markers`); drawing is in `scripts/mechanics.gd`.
+- Water is chaotic: a line moved by 1 px can change a score a lot. `solve.gd` rounds
+  its points so the printed solution is exactly what scored, and `rules_check.gd` also
+  checks the solution never crosses a no-draw area.
+
 ## How the physics works
 
 - The water is particles simulated in C++ (`native/src/fluid_sim.cpp`), loaded into
@@ -274,8 +303,9 @@ https://claude.ai/artifact/318HhgsQpSxhiCWbruJstv
   carry higher harmonics, and effects are high-passed. Keep files small (music is mono,
   low bit rate).
 - Music belongs to each world and is the same for every player (Conor, 13 Dec 2026).
-  Sound styles change only the effects. Spring uses the gentle keys track; the marimba
-  and bubble tracks wait in `MUSIC_LATER` in `make_audio.py` for later worlds. The paid
+  Sound styles change only the effects. Spring uses the gentle keys track, Coast the
+  marimba track and Peaks the bubbly track (`MUSIC` in `make_audio.py`; remake only
+  some worlds with `python3 tools/make_audio.py music coast peaks`). The paid
   upgrade screen (when built) lists the sound styles under "What's in the full game",
   and the Settings preview tap stays.
 - Music loops are about 1.5 to 2 minutes, in two sections, because short loops that

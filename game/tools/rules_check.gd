@@ -52,8 +52,11 @@ func _check(lv: Dictionary) -> int:
 
 	# Rule 3: goal capacity. Fill the goal with every particle and let it settle.
 	var gr: Rect2 = g.goal
+	for k in g.door_open.size():
+		g.door_open[k] = true # a door over the goal is open by the time water lands
+	var open_segs := Levels.segments(g, [], true)
 	sim.reset(n, Rect2(gr.position.x + 10, gr.position.y - 200, gr.size.x - 20, gr.size.y + 190))
-	sim.set_segments(segs[0], segs[1])
+	sim.set_segments(open_segs[0], open_segs[1])
 	for f in 900:
 		sim.step_once()
 	var inside: int = sim.count_in_rect(gr)
@@ -91,6 +94,8 @@ func _check(lv: Dictionary) -> int:
 		lv.id, r.pct, r.rings, r.doors, st, int(ink), int(g.ink), r.time, "ok" if st == 3 and ink_ok else "FAIL"])
 	if st < 3 or not ink_ok:
 		fails += 1
+	if r.pct < 100.0:
+		print("%s  missed drops at %s" % [lv.id, r.strays])
 	# And with no lines at all, the level must not pass by itself.
 	var r0 := run_level(g, [])
 	var st0 := Levels.stars_for(g, r0.pct, r0.markers_ok)
@@ -156,7 +161,14 @@ static func run_level(g: Dictionary, lines: Array) -> Dictionary:
 		rings.append(int(100.0 * c / n))
 		ok = ok and hit
 	var doors := []
+	var keys := []
 	for k in g.keys.size():
 		doors.append(g.door_open[k])
+		keys.append(int(100.0 * counts[g.markers.size() + k] / n))
+	# Where the water that missed the goal ended up (design aid).
+	var strays := []
+	for p in sim.get_positions():
+		if not g.goal.has_point(p) and strays.size() < 12:
+			strays.append(p.round())
 	sim.free()
-	return {"pct": pct, "markers_ok": ok, "rings": rings, "doors": doors, "time": steps / 60.0}
+	return {"pct": pct, "markers_ok": ok, "rings": rings, "doors": doors, "keys": keys, "time": steps / 60.0, "strays": strays}

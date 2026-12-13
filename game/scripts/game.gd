@@ -1237,17 +1237,8 @@ func _draw_bg() -> void:
 		sb.anti_aliasing = true
 		bg.draw_style_box(sb, card)
 		return
-	var cols := PackedColorArray([c0, c0, c1, c1])
-	bg.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]), cols)
-	# Soft second-tone shapes: a big sun circle and rolling hills.
-	bg.draw_circle(Vector2(600, 300), 170, Color(c1, 0.6), true, -1.0, true)
-	var hills := PackedVector2Array()
-	for i in 25:
-		var x := left_x + (right_x - left_x) * i / 24.0
-		hills.append(Vector2(x, 1180 + sin(x * 0.012) * 30 + cos(x * 0.005) * 20))
-	hills.append(Vector2(right_x, bottom_y))
-	hills.append(Vector2(left_x, bottom_y))
-	bg.draw_colored_polygon(hills, world_def.get("bg3", Pal.BG3))
+	# Each world has its own scene, drawn in its two background tones.
+	Scenery.draw(bg, Levels.world_of(level_index), r, c0, c1)
 	_draw_bounds()
 
 
