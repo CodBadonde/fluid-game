@@ -222,7 +222,12 @@ https://claude.ai/artifact/318HhgsQpSxhiCWbruJstv
   record the source and licence here.
 - Three sound styles to choose from in Settings and the pause menu: **Glass** (bell
   chimes and soft keys), **Wood** (warm marimba and wood blocks) and **Bubble** (playful
-  bubble pops and plucks). The default is Glass until Conor picks one.
+  bubble pops and plucks). Conor likes all three (13 Dec 2026): **Glass is free and the
+  default; Wood and Bubble come with the paid full game.** Locked styles still play a
+  short preview and show "(full game)". Only the chosen style's sounds are loaded, so
+  the extra styles cost nothing while playing (they add about 0.5 MB to the download).
+  Until store purchases exist, the test build has a "Full game (test)" switch in
+  Settings (`SaveData.full_game`); replace it with the real purchase check.
 - Phone-first: phone speakers play almost nothing below about 300 Hz, so low sounds
   carry higher harmonics, and effects are high-passed. Keep files small (music is mono,
   low bit rate).
