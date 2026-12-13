@@ -74,11 +74,21 @@ func _check(lv: Dictionary) -> int:
 		var pl := PackedVector2Array(l)
 		lines.append(pl)
 		ink += Levels.line_length(pl)
+	# The solution must be drawable: nothing inside no-draw zones or the start tank.
+	for l in lines:
+		for k in range(l.size() - 1):
+			var steps_n := int(l[k].distance_to(l[k + 1]) / 6.0) + 1
+			for j in steps_n + 1:
+				var p: Vector2 = l[k].lerp(l[k + 1], float(j) / steps_n)
+				if Levels.blocked_point(g, p):
+					print("%s  solution crosses a no-draw area near %s: FAIL" % [lv.id, p.round()])
+					fails += 1
+					break
 	var r := run_level(g, lines)
 	var st := Levels.stars_for(g, r.pct, r.markers_ok)
 	var ink_ok: bool = ink <= g.ink
-	print("%s  solution: %.1f%% in goal, rings %s, %d stars, ink %d of %d, %.1fs  %s" % [
-		lv.id, r.pct, r.rings, st, int(ink), int(g.ink), r.time, "ok" if st == 3 and ink_ok else "FAIL"])
+	print("%s  solution: %.1f%% in goal, rings %s, doors %s, %d stars, ink %d of %d, %.1fs  %s" % [
+		lv.id, r.pct, r.rings, r.doors, st, int(ink), int(g.ink), r.time, "ok" if st == 3 and ink_ok else "FAIL"])
 	if st < 3 or not ink_ok:
 		fails += 1
 	# And with no lines at all, the level must not pass by itself.
@@ -95,21 +105,34 @@ func _check(lv: Dictionary) -> int:
 static func run_level(g: Dictionary, lines: Array) -> Dictionary:
 	var sim := Levels.make_sim()
 	var n: int = g.count
+	g.t = 0.0
+	for k in g.door_open.size():
+		g.door_open[k] = false
 	sim.reset(n, g.spawn)
 	var closed := Levels.segments(g, lines, false)
 	sim.set_segments(closed[0], closed[1])
-	var mk_r := PackedFloat32Array()
-	for m in g.markers:
-		mk_r.append(Levels.MARKER_R)
 	for f in 120: # water settles during the countdown
 		sim.step_once()
-	var open := Levels.segments(g, lines, true)
+	var base := Levels.static_segments(g, lines, true)
+	var open := Levels.add_movers(g, base)
 	sim.set_segments(open[0], open[1])
-	sim.set_markers(PackedVector2Array(g.markers), mk_r)
+	var mk: Array = Levels.sim_markers(g)
+	sim.set_markers(mk[0], mk[1])
+	var moving: bool = not g.movers.is_empty()
+	var has_keys: bool = not g.keys.is_empty()
 	var calm := 0
 	var steps := 0
 	var last_goal := -1
 	for f in STEPS_MAX:
+		# Same order as the game: update moving parts and doors, then step.
+		if has_keys and not Levels.update_doors(g, sim.get_marker_counts()).is_empty():
+			base = Levels.static_segments(g, lines, true)
+			moving = true # push the new walls below
+		if moving:
+			g.t = f / 60.0
+			var s := Levels.add_movers(g, base)
+			sim.set_segments(s[0], s[1])
+			moving = not g.movers.is_empty()
 		sim.step_once()
 		steps = f
 		if f % 15 == 0:
@@ -127,9 +150,13 @@ static func run_level(g: Dictionary, lines: Array) -> Dictionary:
 	var counts: PackedInt32Array = sim.get_marker_counts()
 	var ok := true
 	var rings := []
-	for c in counts:
+	for i in g.markers.size():
+		var c: int = counts[i]
 		var hit: bool = c >= n * Levels.MARKER_NEED
 		rings.append(int(100.0 * c / n))
 		ok = ok and hit
+	var doors := []
+	for k in g.keys.size():
+		doors.append(g.door_open[k])
 	sim.free()
-	return {"pct": pct, "markers_ok": ok, "rings": rings, "time": steps / 60.0}
+	return {"pct": pct, "markers_ok": ok, "rings": rings, "doors": doors, "time": steps / 60.0}

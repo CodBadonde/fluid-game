@@ -1,0 +1,137 @@
+class_name Mech
+## Drawing for the level mechanics added after World 1: traps, key rings and
+## doors, sliders and wheels. The physics side lives in Levels (walls, doors and
+## moving parts all become segments for FluidSim).
+##
+## Art rules: flat shapes from the palette only, and never colour alone, so
+## traps are striped and carry a cross, keys carry a key shape and doors a
+## padlock, and moving parts show their path.
+
+
+## Behind the water: trap stripes, moving-part paths, key rings and the dotted
+## link from each key ring to its door.
+static func draw_back(ci: CanvasItem, g: Dictionary, looking: bool, key_frac: Array, now: float) -> void:
+	for tr: Rect2 in g.traps:
+		_stripes(ci, tr, Color(Pal.INK, 0.16), 34.0, 14.0)
+		# A cross badge above the trap (the goal has its label there too).
+		var c := Vector2(tr.get_center().x, tr.position.y - 30)
+		ci.draw_circle(c, 20, Pal.INK, true, -1.0, true)
+		ci.draw_line(c + Vector2(-8, -8), c + Vector2(8, 8), Pal.WHITE, 5.0, true)
+		ci.draw_line(c + Vector2(8, -8), c + Vector2(-8, 8), Pal.WHITE, 5.0, true)
+	for m in g.movers:
+		if m.has("slider"):
+			# The track: where the bar's middle travels, with a dot at each end.
+			var mid: Vector2 = (m.slider[0] + m.slider[1]) * 0.5
+			var mv: Vector2 = m.move
+			ci.draw_dashed_line(mid, mid + mv, Pal.INK_SOFT, 5.0, 16.0, true, true)
+			ci.draw_circle(mid, 7, Pal.INK_SOFT, true, -1.0, true)
+			ci.draw_circle(mid + mv, 7, Pal.INK_SOFT, true, -1.0, true)
+			_ghost_bar(ci, m.slider[0] + mv, m.slider[1] + mv)
+		else:
+			var c: Vector2 = m.wheel
+			var r := float(m.r) + Levels.WALL_R + 6.0
+			ci.draw_circle(c, r, Color(Pal.INK, 0.05), true, -1.0, true)
+			ci.draw_arc(c, r, 0, TAU, 64, Color(Pal.INK, 0.4), 3.0, true)
+			# Arrow heads on the rim show which way it turns.
+			var dir := signf(float(m.speed))
+			for k in 3:
+				var a := TAU * k / 3.0 + 0.4
+				var p := c + Vector2(cos(a), sin(a)) * r
+				var tng := Vector2(-sin(a), cos(a)) * dir
+				var nrm := Vector2(cos(a), sin(a))
+				ci.draw_colored_polygon(PackedVector2Array([p + tng * 14, p - tng * 6 + nrm * 10, p - tng * 6 - nrm * 10]), Color(Pal.INK, 0.45))
+	for k in g.keys.size():
+		var key: Dictionary = g.keys[k]
+		var c: Vector2 = key.at
+		var door: Array = key.door
+		var open: bool = g.door_open[k]
+		var r := Levels.MARKER_R
+		if not open:
+			ci.draw_dashed_line(c, (door[0] + door[1]) * 0.5, Color(Pal.INK, 0.25), 4.0, 14.0, true, true)
+		if open:
+			ci.draw_circle(c, r, Pal.GOLD, true, -1.0, true)
+			ci.draw_circle(c, r, Pal.INK, false, 4.0, true)
+		else:
+			ci.draw_circle(c, r, Pal.GOLD, false, 7.0, true)
+			if looking:
+				var ph := fmod(now + k * 0.5, 1.6) / 1.6
+				ci.draw_circle(c, r + 6 + 30 * ph, Color(Pal.GOLD, 0.8 * (1.0 - ph)), false, 5.0, true)
+			var f: float = key_frac[k] if k < key_frac.size() else 0.0
+			if f > 0.0:
+				ci.draw_arc(c, r - 12, -PI / 2, -PI / 2 + TAU * f, 32, Pal.GOLD, 10.0, true)
+		draw_key(ci, c, 1.0, Pal.INK)
+
+
+## In front of the water: doors (with padlocks) and the moving parts.
+static func draw_front(ci: CanvasItem, g: Dictionary, door_anim: Array) -> void:
+	for k in g.keys.size():
+		var door: Array = g.keys[k].door
+		var a: Vector2 = door[0]
+		var b: Vector2 = door[1]
+		var t: float = door_anim[k] if k < door_anim.size() else 0.0
+		if t >= 1.0:
+			# Open: a small stub stays at the hinge end.
+			ci.draw_circle(a, Levels.WALL_R + 2, Pal.INK, true, -1.0, true)
+			continue
+		var e := b.lerp(a, t)
+		UI.draw_capsule(ci, a, e, Levels.WALL_R, Pal.INK)
+		# Gold teeth along the door so it reads as different from a wall.
+		var n := int(a.distance_to(e) / 22.0)
+		for i in n:
+			var p := a.lerp(e, (i + 0.5) / maxf(1.0, n))
+			ci.draw_circle(p, 3.0, Pal.GOLD, true, -1.0, true)
+		if t <= 0.0:
+			draw_lock(ci, (a + b) * 0.5)
+		else:
+			# The padlock pops up and away as the door opens.
+			var lp := (a + b) * 0.5 + Vector2(0, -60 * t)
+			draw_lock(ci, lp, 1.0 - t)
+	for s in Levels.mover_segments(g):
+		UI.draw_capsule(ci, s[0], s[1], Levels.WALL_R, Pal.INK)
+	for m in g.movers:
+		if m.has("wheel"):
+			ci.draw_circle(m.wheel, 15, Pal.INK, true, -1.0, true)
+			ci.draw_circle(m.wheel, 6, Pal.GOLD, true, -1.0, true)
+
+
+## A small key: ring bow on the left, shaft and two teeth to the right.
+static func draw_key(ci: CanvasItem, c: Vector2, s: float, col: Color) -> void:
+	var bow := c + Vector2(-12, 0) * s
+	ci.draw_arc(bow, 9 * s, 0, TAU, 20, col, 5 * s, true)
+	ci.draw_line(bow + Vector2(9, 0) * s, c + Vector2(20, 0) * s, col, 5 * s, true)
+	ci.draw_line(c + Vector2(12, 0) * s, c + Vector2(12, 9) * s, col, 5 * s, true)
+	ci.draw_line(c + Vector2(19, 0) * s, c + Vector2(19, 7) * s, col, 5 * s, true)
+
+
+static func draw_lock(ci: CanvasItem, c: Vector2, s := 1.0) -> void:
+	if s <= 0.05:
+		return
+	ci.draw_arc(c + Vector2(0, -8) * s, 9 * s, PI, TAU, 12, Pal.INK, 5 * s, true)
+	ci.draw_rect(Rect2(c + Vector2(-14, -8) * s, Vector2(28, 22) * s), Pal.GOLD)
+	ci.draw_rect(Rect2(c + Vector2(-14, -8) * s, Vector2(28, 22) * s), Pal.INK, false, 3.0 * s, true)
+	ci.draw_circle(c + Vector2(0, 2) * s, 3.5 * s, Pal.INK, true, -1.0, true)
+
+
+## Hatched circle for a wheel's no-draw area is drawn in draw_back; this draws
+## the faint outline of where a slider ends up.
+static func _ghost_bar(ci: CanvasItem, a: Vector2, b: Vector2) -> void:
+	var d := (b - a).normalized()
+	var n := Vector2(-d.y, d.x) * Levels.WALL_R
+	var pts := PackedVector2Array([a + n, b + n, b - n, a - n, a + n])
+	ci.draw_polyline(pts, Color(Pal.INK, 0.3), 3.0, true)
+
+
+## Bold diagonal hazard stripes inside a rect (traps).
+static func _stripes(ci: CanvasItem, rz: Rect2, col: Color, step: float, width: float) -> void:
+	ci.draw_rect(rz, Color(Pal.INK, 0.05))
+	var t := -rz.size.y
+	while t < rz.size.x:
+		var a := Vector2(rz.position.x + t, rz.end.y)
+		var b := Vector2(rz.position.x + t + rz.size.y, rz.position.y)
+		if a.x < rz.position.x:
+			a = Vector2(rz.position.x, rz.end.y - (rz.position.x - a.x))
+		if b.x > rz.end.x:
+			b = Vector2(rz.end.x, rz.position.y + (b.x - rz.end.x))
+		if a.distance_to(b) > 2.0:
+			ci.draw_line(a, b, col, width, true)
+		t += step

@@ -16,8 +16,17 @@ const PEG_R := 10.0
 const MARKER_R := 42.0
 const MARKER_NEED := 0.10 # share of the water that must pass through a ring
 
+const LEVELS_PER_WORLD := 10
+
+# Each world swaps only its background tones (art rule). New mechanics per world:
+#   Spring: lines, walls, rings, pegs, no-draw zones
+#   Summer: traps (striped tanks that keep any water that falls in) and
+#           key rings (send water through to open a locked door)
+#   Autumn: sliders (bars that glide back and forth) and wheels (spinning arms)
 const WORLDS := [
-	{"name": "Spring", "bg": Color("f3efe6"), "bg2": Color("e9e2d3")},
+	{"name": "Spring", "bg": Color("f3efe6"), "bg2": Color("e9e2d3"), "bg3": Color("e4dccb")},
+	{"name": "Summer", "bg": Color("f5efe0"), "bg2": Color("f0e0bd"), "bg3": Color("e9d6ad")},
+	{"name": "Autumn", "bg": Color("f4ece6"), "bg2": Color("ecd8ca"), "bg3": Color("e4cbb9")},
 ]
 
 # Level fields:
@@ -32,6 +41,12 @@ const WORLDS := [
 #   ink                     ink length in px
 #   stars [one, two, three] % needed (default 50 / 80 / 95)
 #   guide [[pts]]           dashed hint line (tutorial levels)
+#   traps [Rect2, ...]      striped open tanks: water that falls in is lost
+#   keys [{at, door: [a, b]}]  a key ring; once 10% of the water has passed
+#                           through it, its door (a wall) slides open
+#   movers [...]            moving parts, timed from the moment the gate opens:
+#       {slider: [a, b], move: Vector2, period: s}  a bar that glides to +move and back
+#       {wheel: centre, r, arms, speed (rad/s, + is clockwise), angle}  spinning arms
 #   solution [[pts]]        designer solution, used by the rules check
 const LIST := [
 	{
@@ -146,6 +161,39 @@ const LIST := [
 		"ink": 1400,
 		"solution": [[Vector2(365, 467), Vector2(201, 492)], [Vector2(414, 498), Vector2(628, 607)], [Vector2(12, 615), Vector2(288, 990)], [Vector2(712, 643), Vector2(397, 860)]],
 	},
+	# ---------------------------------------------------------------- World 2: Summer
+	{
+		"id": "2-1", "name": "Mind the trap",
+		"hint": "Striped traps keep any water that falls in. Steer around them",
+		"count": 1100,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(420, 1000, 292, 300),
+		"traps": [Rect2(40, 1060, 280, 240)],
+		"ink": 1400,
+		"solution": [[Vector2(40, 440), Vector2(520, 850)]],
+	},
+	{
+		"id": "2-4", "name": "Key ring",
+		"hint": "Send water through the key ring to unlock the door",
+		"count": 1100,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(400, 1000, 300, 300),
+		"walls": [[Vector2(392, 1000), Vector2(392, 700)]],
+		"keys": [{"at": Vector2(560, 560), "door": [Vector2(392, 1000), Vector2(708, 1000)]}],
+		"ink": 1400,
+		"solution": [[Vector2(40, 440), Vector2(520, 520)]],
+	},
+	{
+		"id": "3-1", "name": "Slider",
+		"hint": "Moving parts start when the gate opens",
+		"count": 1100,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(420, 1000, 292, 300),
+		"movers": [{"slider": [Vector2(320, 760), Vector2(520, 760)], "move": Vector2(-220, 0), "period": 4.0},
+			{"wheel": Vector2(560, 500), "r": 90, "arms": 3, "speed": 1.2}],
+		"ink": 1400,
+		"solution": [[Vector2(40, 440), Vector2(300, 700)]],
+	},
 ]
 
 
@@ -155,6 +203,23 @@ static func count() -> int:
 
 static func get_level(i: int) -> Dictionary:
 	return LIST[i]
+
+
+## Which world (0-based) a level belongs to.
+static func world_of(i: int) -> int:
+	return clampi(i / LEVELS_PER_WORLD, 0, WORLDS.size() - 1)
+
+
+static func world_count() -> int:
+	return ceili(LIST.size() / float(LEVELS_PER_WORLD))
+
+
+## Indices of the levels in one world.
+static func levels_in_world(w: int) -> Array:
+	var out := []
+	for i in range(w * LEVELS_PER_WORLD, mini(LIST.size(), (w + 1) * LEVELS_PER_WORLD)):
+		out.append(i)
+	return out
 
 
 static func index_of(id: String) -> int:
@@ -216,18 +281,101 @@ static func build(lv: Dictionary) -> Dictionary:
 	for w in lv.get("walls", []):
 		walls.append([w[0], w[1]])
 	g.level_walls = lv.get("walls", [])
+	# Traps: open tanks like the goal, but water that lands in them is lost.
+	g.traps = lv.get("traps", [])
+	for tr: Rect2 in g.traps:
+		walls.append([tr.position, Vector2(tr.position.x, tr.end.y)])
+		walls.append([Vector2(tr.end.x, tr.position.y), tr.end])
+		walls.append([Vector2(tr.position.x, tr.end.y), tr.end])
 	g.walls = walls
 	g.pegs = lv.get("pegs", [])
 	g.markers = lv.get("markers", [])
-	g.nodraw = lv.get("nodraw", [])
+	g.nodraw = (lv.get("nodraw", []) as Array).duplicate()
+	g.nodraw_circles = []
+	# Key rings and their doors. door_open changes during a pour.
+	g.keys = lv.get("keys", [])
+	g.door_open = []
+	for k in g.keys:
+		g.door_open.append(false)
+	# Moving parts. Their clock (g.t, seconds) starts when the gate opens. You
+	# can't draw where they move, so a drawn line never cuts through one.
+	g.movers = lv.get("movers", [])
+	g.t = 0.0
+	for m in g.movers:
+		if m.has("slider"):
+			var a: Vector2 = m.slider[0]
+			var b: Vector2 = m.slider[1]
+			var mv: Vector2 = m.move
+			var r := Rect2(a, Vector2.ZERO).expand(b).expand(a + mv).expand(b + mv)
+			g.nodraw.append(r.grow(WALL_R + 6.0))
+		else:
+			g.nodraw_circles.append([m.wheel, float(m.r) + WALL_R + 6.0])
 	g.ink = float(lv.get("ink", 1200))
 	g.stars = lv.get("stars", [50, 80, 95])
 	g.count = int(lv.get("count", 1500))
 	return g
 
 
-## Packs walls, gate, pegs and drawn lines into the arrays FluidSim wants.
+## Everything FluidSim collides with: fixed parts plus moving parts at g.t.
 static func segments(g: Dictionary, lines: Array, gate_open: bool) -> Array:
+	return add_movers(g, static_segments(g, lines, gate_open))
+
+
+## Adds the moving parts (at time g.t) to a copy of the fixed segments.
+static func add_movers(g: Dictionary, base: Array) -> Array:
+	if g.movers.is_empty():
+		return base
+	var pts: PackedVector2Array = base[0].duplicate()
+	var radii: PackedFloat32Array = base[1].duplicate()
+	for s in mover_segments(g):
+		pts.append(s[0]); pts.append(s[1]); radii.append(WALL_R)
+	return [pts, radii]
+
+
+## The moving parts' segments at time g.t.
+static func mover_segments(g: Dictionary) -> Array:
+	var out := []
+	var t: float = g.t
+	for m in g.movers:
+		if m.has("slider"):
+			var off: Vector2 = m.move * (0.5 - 0.5 * cos(TAU * t / float(m.period)))
+			out.append([m.slider[0] + off, m.slider[1] + off])
+		else:
+			var n: int = m.get("arms", 2)
+			for i in n:
+				var a: float = m.get("angle", 0.0) + TAU * i / n + float(m.speed) * t
+				out.append([m.wheel, m.wheel + Vector2(cos(a), sin(a)) * float(m.r)])
+	return out
+
+
+## Sim markers: the gold rings, then the key rings.
+static func sim_markers(g: Dictionary) -> Array:
+	var c := PackedVector2Array(g.markers)
+	var r := PackedFloat32Array()
+	for m in g.markers:
+		r.append(MARKER_R)
+	for k in g.keys:
+		c.append(k.at)
+		r.append(MARKER_R)
+	return [c, r]
+
+
+## Opens doors whose key ring has had enough water through it. Returns the
+## indices of doors that opened just now.
+static func update_doors(g: Dictionary, counts: PackedInt32Array) -> Array:
+	var opened := []
+	var base: int = g.markers.size()
+	for k in g.keys.size():
+		if g.door_open[k] or base + k >= counts.size():
+			continue
+		if counts[base + k] >= g.count * MARKER_NEED:
+			g.door_open[k] = true
+			opened.append(k)
+	return opened
+
+
+## Fixed walls, gate, closed doors, pegs and drawn lines, packed for FluidSim.
+static func static_segments(g: Dictionary, lines: Array, gate_open: bool) -> Array:
 	var pts := PackedVector2Array()
 	var radii := PackedFloat32Array()
 	for w in g.walls:
@@ -236,6 +384,10 @@ static func segments(g: Dictionary, lines: Array, gate_open: bool) -> Array:
 		pts.append(g.gate[0]); pts.append(g.gate[1]); radii.append(WALL_R)
 	for p in g.pegs:
 		pts.append(p); pts.append(p); radii.append(PEG_R)
+	for k in g.keys.size():
+		if not g.door_open[k]:
+			var d: Array = g.keys[k].door
+			pts.append(d[0]); pts.append(d[1]); radii.append(WALL_R)
 	for l in lines:
 		if l.size() == 1:
 			pts.append(l[0]); pts.append(l[0]); radii.append(LINE_R)
@@ -296,6 +448,9 @@ static func _edge_point(p: Vector2) -> Vector2:
 static func blocked_point(g: Dictionary, p: Vector2) -> bool:
 	for z in g.nodraw:
 		if (z as Rect2).grow(LINE_R).has_point(p):
+			return true
+	for c in g.nodraw_circles:
+		if p.distance_to(c[0]) < float(c[1]) + LINE_R:
 			return true
 	return Geometry2D.is_point_in_polygon(p, g.tank_block)
 

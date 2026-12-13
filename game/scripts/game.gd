@@ -100,11 +100,17 @@ var hud_stars: Control
 var hud_lit := 0
 var hud_pop: Array[float] = [0.0, 0.0, 0.0]
 
+# Mechanics from World 2 on (see Mech and Levels): key rings, doors, moving parts.
+var key_frac: Array = []
+var door_anim: Array = []
+var seg_base: Array = [] # fixed segments, reused while moving parts move
+
 
 func _ready() -> void:
 	SaveData.load_data()
 	lv = Levels.get_level(level_index)
 	g = Levels.build(lv)
+	Sfx.set_world(Levels.WORLDS[Levels.world_of(level_index)]["name"])
 	_layout()
 	_build_world()
 	_build_ui()
@@ -309,6 +315,13 @@ func reset_level(keep_lines := true) -> void:
 	marker_hit.clear()
 	marker_frac.clear()
 	marker_pop.clear()
+	g.t = 0.0
+	key_frac.clear()
+	door_anim.clear()
+	for k in g.keys.size():
+		g.door_open[k] = false
+		key_frac.append(0.0)
+		door_anim.append(0.0)
 	for m in g.markers:
 		marker_hit.append(false)
 		marker_frac.append(0.0)
@@ -349,7 +362,8 @@ func _update_bars() -> void:
 
 func _push_segments() -> void:
 	if sim:
-		var s := Levels.segments(g, lines, state == POUR or state == DONE)
+		seg_base = Levels.static_segments(g, lines, state == POUR or state == DONE)
+		var s := Levels.add_movers(g, seg_base)
 		sim.set_segments(s[0], s[1])
 	front.queue_redraw()
 	back.queue_redraw()
@@ -378,11 +392,9 @@ func _open_gate() -> void:
 	state = POUR
 	pour_time = 0.0
 	_push_segments()
-	var mk_r := PackedFloat32Array()
-	for m in g.markers:
-		mk_r.append(Levels.MARKER_R)
 	if sim:
-		sim.set_markers(PackedVector2Array(g.markers), mk_r)
+		var mk: Array = Levels.sim_markers(g)
+		sim.set_markers(mk[0], mk[1])
 	Sfx.play("clunk")
 	Sfx.play("splash", 0.0, -4.0)
 	Sfx.buzz(30)
@@ -618,6 +630,7 @@ func _process(delta: float) -> void:
 			gate_anim = minf(1.0, gate_anim + delta * 5.0)
 			_track_water(delta)
 	if state == POUR:
+		_move_parts(delta)
 		pour_time += delta
 		_check_finished(delta)
 		_update_timer()
@@ -632,7 +645,7 @@ func _process(delta: float) -> void:
 	if state == DONE and result_t < 0.6:
 		bg.queue_redraw()
 	front.queue_redraw()
-	if not g.markers.is_empty():
+	if not g.markers.is_empty() or not g.keys.is_empty() or not g.movers.is_empty():
 		back.queue_redraw()
 	ink_bar.queue_redraw()
 	_update_hud_stars(delta)
@@ -668,7 +681,8 @@ func _track_water(delta: float) -> void:
 			drops.append([Vector2(x, surf), Vector2(randf_range(-90, 90), randf_range(-260, -120)), 0.5])
 	# Markers
 	var counts: PackedInt32Array = sim.get_marker_counts()
-	for i in counts.size():
+	_update_keys(counts)
+	for i in g.markers.size():
 		marker_frac[i] = clampf(counts[i] / (n * Levels.MARKER_NEED), 0.0, 1.0)
 		if not marker_hit[i] and marker_frac[i] >= 1.0:
 			marker_hit[i] = true
@@ -677,6 +691,37 @@ func _track_water(delta: float) -> void:
 			Sfx.duck(0.6, 6.0)
 			Sfx.buzz(20)
 			hits_so_far += 1
+
+
+## Moving parts follow the water's own clock (steps simulated since the gate
+## opened), so a slow phone sees exactly the same pour, just a little slower.
+func _move_parts(delta: float) -> void:
+	for k in door_anim.size():
+		if g.door_open[k]:
+			door_anim[k] = minf(1.0, door_anim[k] + delta * 3.0)
+	if g.movers.is_empty() or sim == null or sim.paused:
+		return
+	g.t += sim.get_last_substeps() / 60.0
+	var s := Levels.add_movers(g, seg_base)
+	sim.set_segments(s[0], s[1])
+
+
+## Key rings fill as water passes; at 10% their door slides open.
+func _update_keys(counts: PackedInt32Array) -> void:
+	if g.keys.is_empty():
+		return
+	var base: int = g.markers.size()
+	for k in g.keys.size():
+		if base + k < counts.size():
+			key_frac[k] = clampf(counts[base + k] / (g.count * Levels.MARKER_NEED), 0.0, 1.0)
+	var opened := Levels.update_doors(g, counts)
+	if opened.is_empty():
+		return
+	_push_segments()
+	Sfx.play("clunk")
+	Sfx.play("chime", 7)
+	Sfx.buzz(25)
+	shake = 0.0 if SaveData.reduce_motion else 0.15
 
 
 func _check_finished(delta: float) -> void:
@@ -889,7 +934,7 @@ func _show_result(markers_ok: bool, prev_stars: int, total_before: int) -> void:
 	star_pill_count = total_before
 	r_star_t = [-1.0, -1.0, -1.0]
 	var missing := 100.0 - result_pct
-	var world_name: String = Levels.WORLDS[0]["name"]
+	var world_name: String = Levels.WORLDS[Levels.world_of(level_index)]["name"]
 	r_level.text = "%s %s\n%s" % [world_name, lv.id, lv.name]
 	_update_stray()
 	var lost: int = g.count - goal_count
@@ -1178,7 +1223,7 @@ func _show_level_banner() -> void:
 
 func _draw_bg() -> void:
 	var r := Rect2(left_x, top_y, right_x - left_x, bottom_y - top_y)
-	var world_def: Dictionary = Levels.WORLDS[0]
+	var world_def: Dictionary = Levels.WORLDS[Levels.world_of(level_index)]
 	var c0: Color = world_def.bg
 	var c1: Color = world_def.bg2
 	if state == DONE:
@@ -1202,7 +1247,7 @@ func _draw_bg() -> void:
 		hills.append(Vector2(x, 1180 + sin(x * 0.012) * 30 + cos(x * 0.005) * 20))
 	hills.append(Vector2(right_x, bottom_y))
 	hills.append(Vector2(left_x, bottom_y))
-	bg.draw_colored_polygon(hills, Pal.BG3)
+	bg.draw_colored_polygon(hills, world_def.get("bg3", Pal.BG3))
 	_draw_bounds()
 
 
@@ -1288,6 +1333,7 @@ func _draw_back() -> void:
 			var f: float = marker_frac[i] if i < marker_frac.size() else 0.0
 			if f > 0.0:
 				back.draw_arc(c, r - 12, -PI / 2, -PI / 2 + TAU * f, 32, Pal.GOLD, 10.0, true)
+	Mech.draw_back(back, g, state == LOOK or state == COUNT, key_frac, Time.get_ticks_msec() / 1000.0)
 	# Tutorial guide: dashed line showing where to draw
 	if (state == LOOK or state == COUNT) and lines.is_empty():
 		for gl in lv.get("guide", []):
@@ -1314,6 +1360,7 @@ func _draw_front() -> void:
 		UI.draw_capsule(front, gb, gb.lerp(mid, half), Levels.WALL_R, gate_col)
 	for p in g.pegs:
 		front.draw_circle(p, Levels.PEG_R, Pal.INK, true, -1.0, true)
+	Mech.draw_front(front, g, door_anim)
 	# Player's lines with a soft shadow beneath
 	for l in lines:
 		var sh := PackedVector2Array()
