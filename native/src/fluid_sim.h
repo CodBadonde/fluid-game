@@ -4,10 +4,12 @@
 #include <godot_cpp/classes/node2d.hpp>
 #include <godot_cpp/classes/quad_mesh.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
+#include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_vector2_array.hpp>
 #include <godot_cpp/variant/rect2.hpp>
 #include <godot_cpp/variant/rid.hpp>
 
+#include <cstdint>
 #include <vector>
 
 namespace godot {
@@ -34,6 +36,11 @@ public:
 	float get_last_step_ms() const { return last_step_ms; }
 	int get_last_substeps() const { return last_substeps; }
 	void step_once();
+	// Marker rings: up to 8 circles. Each particle remembers which markers it
+	// has passed through, so get_marker_counts() says how many distinct
+	// particles went through each ring.
+	void set_markers(const PackedVector2Array &p_centers, const PackedFloat32Array &p_radii);
+	PackedInt32Array get_marker_counts() const;
 
 	void set_world_size(const Vector2 &p_size);
 	Vector2 get_world_size() const { return world_size; }
@@ -73,7 +80,10 @@ private:
 	// Particle state (struct-of-arrays, reordered by grid cell every step).
 	std::vector<float> x, y, px, py, vx, vy;
 	std::vector<float> tx, ty, tpx, tpy; // scratch for reordering
+	std::vector<uint8_t> flags, tflags; // marker bits per particle
 	std::vector<int> cell_of, cell_start, cell_count, order;
+	std::vector<float> mk_x, mk_y, mk_r2;
+	int mk_count[8] = {};
 	int count = 0;
 
 	// Static collision segments, bucketed into a coarse grid.
@@ -119,6 +129,7 @@ private:
 	void _relax();
 	void _collide();
 	void _smooth_velocities();
+	void _update_markers();
 	void _ensure_render();
 	void _upload_render();
 };

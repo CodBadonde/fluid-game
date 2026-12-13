@@ -1,0 +1,84 @@
+extends Screen
+## Level select: a grid of World 1's levels with stars and padlocks.
+
+signal pick(index: int)
+signal back
+
+const COLS := 3
+const TILE := 190.0
+const GAP := 28.0
+
+var tiles: Array[Button] = []
+var t := 0.0
+
+
+func build() -> void:
+	var back_btn := UI.button("Back", func(): back.emit(), "light", Vector2(150, 84), 32)
+	back_btn.name = "Back"
+	ui.add_child(back_btn)
+	for i in Levels.count():
+		var lv: Dictionary = Levels.get_level(i)
+		var open := SaveData.is_unlocked(i)
+		var b := UI.button("" , func(): pick.emit(i), "light", Vector2(TILE, TILE), 64)
+		b.disabled = not open
+		var deco := Control.new()
+		deco.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		deco.set_anchors_preset(Control.PRESET_FULL_RECT)
+		deco.draw.connect(_draw_tile.bind(deco, i, open, lv))
+		b.add_child(deco)
+		ui.add_child(b)
+		tiles.append(b)
+
+
+func place() -> void:
+	var bb: Control = ui.get_node("Back")
+	bb.position = Vector2(left_x + 20, top_y + 24)
+	bb.size = bb.custom_minimum_size
+	var grid_w := COLS * TILE + (COLS - 1) * GAP
+	var x0 := 360 - grid_w * 0.5
+	var rows := ceili(Levels.count() / float(COLS))
+	var grid_h := rows * TILE + (rows - 1) * GAP
+	var y0 := maxf(top_y + 250, 720 - grid_h * 0.5 + 60)
+	for i in tiles.size():
+		var r := i / COLS
+		var c := i % COLS
+		var x := x0 + c * (TILE + GAP)
+		if r == rows - 1 and Levels.count() % COLS != 0:
+			# centre the last row
+			var n_last := Levels.count() % COLS
+			x = 360 - (n_last * TILE + (n_last - 1) * GAP) * 0.5 + c * (TILE + GAP)
+		tiles[i].position = Vector2(x, y0 + r * (TILE + GAP))
+		tiles[i].size = Vector2(TILE, TILE)
+
+
+func _process(delta: float) -> void:
+	t += delta
+	var nxt := SaveData.next_level()
+	if nxt < tiles.size():
+		tiles[nxt].get_child(0).queue_redraw()
+
+
+func _draw() -> void:
+	draw_background()
+	var f := Pal.get_font()
+	draw_string(f, Vector2(0, top_y + 190), "World 1  ·  %s" % Levels.WORLDS[0].name, HORIZONTAL_ALIGNMENT_CENTER, 720, 56, Pal.INK)
+	star_pill(self, Vector2(right_x - 24, top_y + 34), "%d / %d" % [SaveData.total_stars(), Levels.count() * 3])
+
+
+func _draw_tile(ci: Control, i: int, open: bool, lv: Dictionary) -> void:
+	var s := ci.size
+	var f := Pal.get_font()
+	if not open:
+		# Padlock drawn in code
+		var c := s * 0.5 + Vector2(0, -6)
+		ci.draw_arc(c + Vector2(0, -14), 22, PI, TAU, 16, Pal.INK_SOFT, 8.0, true)
+		ci.draw_rect(Rect2(c + Vector2(-32, -12), Vector2(64, 52)), Pal.INK_SOFT)
+		ci.draw_circle(c + Vector2(0, 12), 7, Pal.WHITE)
+		return
+	if i == SaveData.next_level() and SaveData.stars_of(lv.id) == 0:
+		var pulse := 0.5 + 0.5 * sin(t * 4.0)
+		ci.draw_arc(s * 0.5, s.x * 0.5 - 6 + 3 * pulse, 0, TAU, 48, Color(Pal.GOLD, 0.9), 6.0, true)
+	ci.draw_string(f, Vector2(0, s.y * 0.5 + 10), lv.id, HORIZONTAL_ALIGNMENT_CENTER, s.x, 56, Pal.INK)
+	var st := SaveData.stars_of(lv.id)
+	for k in 3:
+		UI.draw_star(ci, Vector2(s.x * 0.5 + (k - 1) * 44, s.y - 40), 18, k < st)

@@ -1,39 +1,131 @@
 extends SceneTree
-## Checks the level rules headless:
-##   godot --headless --path game -s res://tools/rules_check.gd
+## Checks the level rules for every level, headless:
+##   godot --headless --path game -s res://tools/rules_check.gd [-- 1-3]
+##
 ## 1. After the gate opens, the start tank drains completely.
-## 2. The goal can hold every particle at the max count and reports 100%.
+## 3. The goal holds 100% of the water with room to spare (surface below the rim).
+## 5. The designer solution fits in the ink and earns 3 stars.
+## Prints "ALL LEVELS PASS" at the end if everything is fine.
+
+const STEPS_MAX := 1800
+
 
 func _initialize() -> void:
-	var main = load("res://main.tscn").instantiate()
-	root.add_child(main)
-	await process_frame
-	var sim = main.sim
-	var tank := Rect2(140, -60, 440, 625)
-	for n in [500, 2000, 4000]:
-		main.count_idx = main.COUNTS.find(n)
-		main._reset()
-		main.gate_open = true
-		main._push_segments()
+	var only := OS.get_cmdline_user_args()
+	var fails := 0
+	for i in Levels.count():
+		var lv: Dictionary = Levels.get_level(i)
+		if only.size() > 0 and not only.has(lv.id):
+			continue
+		fails += _check(lv)
+	print("ALL LEVELS PASS" if fails == 0 else "%d PROBLEM(S) FOUND" % fails)
+	quit(1 if fails > 0 else 0)
+
+
+func _check(lv: Dictionary) -> int:
+	var g := Levels.build(lv)
+	var n: int = g.count
+	var fails := 0
+	var sim := Levels.make_sim()
+	var segs := Levels.segments(g, [], true)
+	if g.tank_top < 135.0:
+		print("%s  tank top at y %d is under the HUD: FAIL (lower the tank floor or widen it)" % [lv.id, int(g.tank_top)])
+		fails += 1
+
+	# Rule 1: drain. Also at the max particle count, in case the level grows.
+	for c in [n, mini(4000, n + 600)]:
+		sim.reset(c, g.spawn)
+		sim.set_segments(segs[0], segs[1])
 		var left := -1
-		for f in 1500:
+		var steps := 0
+		for f in 900:
 			sim.step_once()
-			left = sim.count_in_rect(tank)
+			left = sim.count_in_rect(g.tank_rect)
+			steps = f
 			if left == 0:
-				print("drain %d: empty after %d steps" % [n, f])
 				break
 		if left > 0:
-			print("drain %d: FAIL, %d particles left in start tank" % [n, left])
-	var n_max: int = main.COUNTS[main.COUNTS.size() - 1]
-	var g: Rect2 = main.goal_rect
-	sim.reset(n_max, Rect2(g.position.x + 8, g.position.y + 5, g.size.x - 16, g.size.y - 10))
+			print("%s  drain %d: FAIL, %d left in start tank" % [lv.id, c, left])
+			fails += 1
+		elif c == n:
+			print("%s  drain: empty after %d steps (%.1fs)" % [lv.id, steps, steps / 60.0])
+
+	# Rule 3: goal capacity. Fill the goal with every particle and let it settle.
+	var gr: Rect2 = g.goal
+	sim.reset(n, Rect2(gr.position.x + 10, gr.position.y - 200, gr.size.x - 20, gr.size.y + 190))
+	sim.set_segments(segs[0], segs[1])
 	for f in 900:
 		sim.step_once()
-	var inside: int = sim.count_in_rect(g)
-	print("above rim: ", sim.count_in_rect(Rect2(g.position.x, 0, g.size.x, g.position.y)), "  outside floor: ", sim.get_particle_count() - sim.count_in_rect(Rect2(g.position.x, 0, g.size.x, 2000)))
-	var lowest := 9999.0
+	var inside: int = sim.count_in_rect(gr)
+	var surface := 99999.0
 	for p in sim.get_positions():
-		if g.has_point(p): lowest = minf(lowest, p.y)
-	print("water surface y: ", lowest, "  rim y: ", g.position.y)
-	print("goal capacity: %d of %d inside (%.1f%%)" % [inside, n_max, 100.0 * inside / n_max])
-	quit()
+		if gr.has_point(p):
+			surface = minf(surface, p.y)
+	var fill := (gr.end.y - surface) / gr.size.y
+	var ok := inside == n and fill < 0.9
+	print("%s  goal capacity: %d of %d inside (%.1f%%), %d%% full  %s" % [lv.id, inside, n, 100.0 * inside / n, int(fill * 100), "ok" if ok else "FAIL"])
+	if not ok:
+		fails += 1
+
+	# Designer solution: fits the ink and gets 3 stars.
+	var lines: Array = []
+	var ink := 0.0
+	for l in lv.get("solution", []):
+		var pl := PackedVector2Array(l)
+		lines.append(pl)
+		ink += Levels.line_length(pl)
+	var r := run_level(g, lines)
+	var st := Levels.stars_for(g, r.pct, r.markers_ok)
+	var ink_ok: bool = ink <= g.ink
+	print("%s  solution: %.1f%% in goal, rings %s, %d stars, ink %d of %d, %.1fs  %s" % [
+		lv.id, r.pct, r.rings, st, int(ink), int(g.ink), r.time, "ok" if st == 3 and ink_ok else "FAIL"])
+	if st < 3 or not ink_ok:
+		fails += 1
+	# And with no lines at all, the level must not pass by itself.
+	var r0 := run_level(g, [])
+	var st0 := Levels.stars_for(g, r0.pct, r0.markers_ok)
+	print("%s  no lines: %.1f%%, rings %s, %d stars  %s" % [lv.id, r0.pct, r0.rings, st0, "ok" if st0 == 0 else "TOO EASY"])
+	if st0 > 0:
+		fails += 1
+	sim.free()
+	return fails
+
+
+## Plays a level headless with the given lines, the same way the game does.
+static func run_level(g: Dictionary, lines: Array) -> Dictionary:
+	var sim := Levels.make_sim()
+	var n: int = g.count
+	sim.reset(n, g.spawn)
+	var closed := Levels.segments(g, lines, false)
+	sim.set_segments(closed[0], closed[1])
+	var mk_r := PackedFloat32Array()
+	for m in g.markers:
+		mk_r.append(Levels.MARKER_R)
+	for f in 120: # water settles during the countdown
+		sim.step_once()
+	var open := Levels.segments(g, lines, true)
+	sim.set_segments(open[0], open[1])
+	sim.set_markers(PackedVector2Array(g.markers), mk_r)
+	var calm := 0
+	var steps := 0
+	for f in STEPS_MAX:
+		sim.step_once()
+		steps = f
+		if f % 15 == 0:
+			var tank_empty: bool = sim.count_in_rect(g.tank_rect) == 0
+			if tank_empty and sim.get_average_speed() < 0.25:
+				calm += 15
+				if calm >= 60:
+					break
+			else:
+				calm = 0
+	var pct: float = 100.0 * sim.count_in_rect(g.goal) / n
+	var counts: PackedInt32Array = sim.get_marker_counts()
+	var ok := true
+	var rings := []
+	for c in counts:
+		var hit: bool = c >= n * Levels.MARKER_NEED
+		rings.append(int(100.0 * c / n))
+		ok = ok and hit
+	sim.free()
+	return {"pct": pct, "markers_ok": ok, "rings": rings, "time": steps / 60.0}

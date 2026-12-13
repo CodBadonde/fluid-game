@@ -1,11 +1,16 @@
-# Fluid Game (working title)
+# Drawn to Water
 
 A 2D Godot 4 game: water is released from a tank after a countdown and the
 player draws lines to guide it into the goal tank.
 
-## Step 1: physics feasibility test (this branch)
+## Vertical slice
 
-`game/` is a Godot 4.7 project with one test scene:
+Title screen, level select, settings, 10 levels in World 1, stars, sound and music,
+saved progress. See CLAUDE.md for the rules, code map and tools.
+
+## Step 1: physics feasibility test
+
+`game/` is a Godot 4.7 project. The physics test that started it:
 
 - Water: ~500 to 8000 particles, simulated with **double density relaxation**
   (Clavet et al. 2005, a position-based SPH method). It's stable at large time
