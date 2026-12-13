@@ -9,6 +9,7 @@ class_name Levels
 const W := 720.0
 const PLAY_H := 1320.0
 const WALL_R := 7.0
+const EDGE_SNAP := 30.0 # a line end this close to a side edge seals to it
 const LINE_R := 6.0
 const PEG_R := 10.0
 const MARKER_R := 42.0
@@ -50,10 +51,7 @@ const LIST := [
 		"goal": Rect2(400, 1000, 300, 300),
 		"walls": [[Vector2(300, 700), Vector2(720, 700)]],
 		"ink": 1500,
-		"solution": [
-			[Vector2(712, 390), Vector2(316, 552)],
-			[Vector2(12, 624), Vector2(530, 1015)],
-		],
+		"solution": [[Vector2(712, 390), Vector2(333, 576)], [Vector2(12, 624), Vector2(509, 1038)]],
 	},
 	{
 		"id": "1-3", "name": "Helping hand",
@@ -63,7 +61,7 @@ const LIST := [
 		"goal": Rect2(8, 1000, 300, 300),
 		"walls": [[Vector2(0, 450), Vector2(600, 660)]],
 		"ink": 480,
-		"solution": [[Vector2(712, 671), Vector2(354, 907)]],
+		"solution": [[Vector2(712, 671), Vector2(349, 955)]],
 	},
 	{
 		"id": "1-4", "name": "Gold ring",
@@ -73,10 +71,7 @@ const LIST := [
 		"goal": Rect2(8, 1000, 300, 300),
 		"markers": [Vector2(600, 640)],
 		"ink": 1500,
-		"solution": [
-			[Vector2(12, 420), Vector2(508, 585)],
-			[Vector2(712, 679), Vector2(346, 883)],
-		],
+		"solution": [[Vector2(12, 420), Vector2(508, 585)], [Vector2(712, 679), Vector2(346, 883)]],
 	},
 	{
 		"id": "1-5", "name": "Peg garden",
@@ -103,11 +98,7 @@ const LIST := [
 		"goal": Rect2(220, 1050, 280, 250),
 		"markers": [Vector2(80, 610), Vector2(610, 820)],
 		"ink": 1500,
-		"solution": [
-			[Vector2(344, 436), Vector2(182, 517)],
-			[Vector2(12, 671), Vector2(528, 849)],
-			[Vector2(712, 865), Vector2(400, 1016)],
-		],
+		"solution": [[Vector2(342, 473), Vector2(206, 541)], [Vector2(12, 671), Vector2(520, 882)], [Vector2(712, 865), Vector2(393, 1058)]],
 	},
 	{
 		"id": "1-7", "name": "Short on ink",
@@ -120,7 +111,7 @@ const LIST := [
 			[Vector2(0, 640), Vector2(460, 760)],
 		],
 		"ink": 400,
-		"solution": [[Vector2(639, 662), Vector2(359, 881)]],
+		"solution": [[Vector2(368, 885), Vector2(639, 662), Vector2(650, 625)]],
 	},
 	{
 		"id": "1-8", "name": "No-draw zone",
@@ -142,10 +133,7 @@ const LIST := [
 		"walls": [[Vector2(260, 740), Vector2(720, 740)]],
 		"markers": [Vector2(80, 600), Vector2(480, 930)],
 		"ink": 1300,
-		"solution": [
-			[Vector2(712, 480), Vector2(242, 626)],
-			[Vector2(12, 634), Vector2(210, 794), Vector2(544, 974)],
-		],
+		"solution": [[Vector2(712, 448), Vector2(269, 609)], [Vector2(12, 610), Vector2(230, 824), Vector2(558, 981)]],
 	},
 	{
 		"id": "1-10", "name": "Grand pour",
@@ -155,12 +143,7 @@ const LIST := [
 		"goal": Rect2(190, 1030, 340, 270),
 		"markers": [Vector2(70, 640), Vector2(650, 640), Vector2(360, 930)],
 		"ink": 1400,
-		"solution": [
-			[Vector2(365, 467), Vector2(192, 504)],
-			[Vector2(414, 498), Vector2(607, 582)],
-			[Vector2(12, 615), Vector2(329, 989)],
-			[Vector2(712, 643), Vector2(397, 860)],
-		],
+		"solution": [[Vector2(365, 467), Vector2(201, 492)], [Vector2(414, 498), Vector2(628, 607)], [Vector2(12, 615), Vector2(288, 990)], [Vector2(712, 643), Vector2(397, 860)]],
 	},
 ]
 
@@ -220,6 +203,12 @@ static func build(lv: Dictionary) -> Dictionary:
 	walls.append([gr.position, Vector2(gr.position.x, gr.end.y)])
 	walls.append([Vector2(gr.end.x, gr.position.y), gr.end])
 	walls.append([Vector2(gr.position.x, gr.end.y), gr.end])
+	# A goal beside a screen edge gets a short lip from the edge, so water running
+	# down the edge is tipped into the tank instead of slipping down behind its wall.
+	if gr.position.x < 20:
+		walls.append([Vector2(-WALL_R, gr.position.y - 26), Vector2(gr.position.x + 10, gr.position.y + 4)])
+	if gr.end.x > W - 20:
+		walls.append([Vector2(W + WALL_R, gr.position.y - 26), Vector2(gr.end.x - 10, gr.position.y + 4)])
 	g.goal = gr
 	for w in lv.get("walls", []):
 		walls.append([w[0], w[1]])
@@ -249,7 +238,22 @@ static func segments(g: Dictionary, lines: Array, gate_open: bool) -> Array:
 			pts.append(l[0]); pts.append(l[0]); radii.append(LINE_R)
 		for i in range(l.size() - 1):
 			pts.append(l[i]); pts.append(l[i + 1]); radii.append(LINE_R)
+		# A line drawn up to a screen edge seals against it. Otherwise single
+		# drops squeeze through the thin gap and run down the edge.
+		if l.size() > 0:
+			for p in [l[0], l[l.size() - 1]]:
+				var e := _edge_point(p)
+				if e != p:
+					pts.append(p); pts.append(e); radii.append(LINE_R)
 	return [pts, radii]
+
+
+static func _edge_point(p: Vector2) -> Vector2:
+	if p.x < EDGE_SNAP:
+		return Vector2(-LINE_R, p.y)
+	if p.x > W - EDGE_SNAP:
+		return Vector2(W + LINE_R, p.y)
+	return p
 
 
 ## True where the player can't draw: striped zones, and inside the start tank.
@@ -285,4 +289,5 @@ static func make_sim() -> Node2D:
 	sim.radius = 19.0
 	sim.particle_draw_radius = 15.0
 	sim.max_substeps = 1
+	sim.wall_friction = 0.02
 	return sim

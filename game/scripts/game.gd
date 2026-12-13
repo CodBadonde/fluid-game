@@ -15,7 +15,7 @@ enum { LOOK, COUNT, POUR, DONE }
 const COUNTDOWN := 5.0 # level rule 2
 const MIN_SEG := 12.0
 const SMOOTH := 0.5
-const POUR_MAX := 40.0 # seconds before we call the result anyway
+const POUR_MAX := 30.0 # seconds before we call the result anyway
 const TIME_WARN := 10.0 # show a "time left" countdown for the last seconds
 const RESULT_SCALE := 0.56
 
@@ -1157,6 +1157,12 @@ func _draw_front() -> void:
 		UI.draw_round_polyline(front, sh, Levels.LINE_R + 1, Pal.SHADOW)
 	for l in lines:
 		UI.draw_round_polyline(front, l, Levels.LINE_R + 1, Pal.LINE)
+		# Show the seal where a line meets a screen edge.
+		if l.size() > 0:
+			for p in [l[0], l[l.size() - 1]]:
+				var e := Levels._edge_point(p)
+				if e != p:
+					UI.draw_capsule(front, p, e, Levels.LINE_R + 1, Pal.LINE)
 	# Stray drops left outside the goal at the end (too thin to show as water)
 	if state == DONE:
 		for p in stray:
@@ -1182,6 +1188,14 @@ func _draw_ink_bar() -> void:
 	var off := Vector2(sin(Time.get_ticks_msec() * 0.07) * 5.0 * minf(ink_shake * 4.0, 1.0), 0)
 	var r := Rect2(off, s)
 	var frac := clampf(1.0 - ink_used / g.ink, 0.0, 1.0)
+	var col := Pal.LINE
+	var pouring := state == POUR
+	if pouring:
+		# Once the gate opens the ink bar becomes the pour timer: it fills up
+		# in a blink, then drains while the water flows.
+		var time_frac := clampf(1.0 - pour_time / POUR_MAX, 0.0, 1.0)
+		frac = lerpf(frac, time_frac, clampf(pour_time / 0.4, 0.0, 1.0))
+		col = Pal.WATER
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Pal.INK_FAINT
 	sb.set_corner_radius_all(int(s.y * 0.5))
@@ -1190,9 +1204,9 @@ func _draw_ink_bar() -> void:
 	if frac > 0.0:
 		var fill := Rect2(off, Vector2(maxf(s.y, s.x * frac), s.y))
 		var sf := sb.duplicate()
-		sf.bg_color = Pal.LINE
+		sf.bg_color = col
 		ink_bar.draw_style_box(sf, fill)
-		if frac < 0.10:
+		if frac < (TIME_WARN / POUR_MAX if pouring else 0.10):
 			# Last 10%: ink stripes (not just colour) say "nearly out".
 			var x := fill.position.x + 4
 			while x < fill.end.x - 6:
@@ -1205,3 +1219,11 @@ func _draw_ink_bar() -> void:
 	sbo.set_corner_radius_all(int(s.y * 0.5))
 	sbo.anti_aliasing = true
 	ink_bar.draw_style_box(sbo, r)
+	if pouring:
+		# Small stopwatch at the left end, so the bar's new job isn't shown by colour alone.
+		var c := r.position + Vector2(s.y * 0.5, s.y * 0.5)
+		ink_bar.draw_circle(c, s.y * 0.5 + 6, Pal.WHITE, true, -1.0, true)
+		ink_bar.draw_circle(c, s.y * 0.5 + 6, Pal.INK, false, 3.0, true)
+		ink_bar.draw_line(c, c + Vector2(0, -8), Pal.INK, 3.0, true)
+		ink_bar.draw_line(c, c + Vector2(6, 0), Pal.INK, 3.0, true)
+		ink_bar.draw_line(c + Vector2(-4, -s.y * 0.5 - 9), c + Vector2(4, -s.y * 0.5 - 9), Pal.INK, 3.0, true)

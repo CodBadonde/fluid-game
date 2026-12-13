@@ -131,9 +131,15 @@ Output goes to `game/bin/`. Commit the rebuilt libraries along with the source c
   only once the start tank is empty, the water is still, AND no more water has reached
   the goal for 1.5 seconds. The water then freezes, so the picture shows exactly what
   was counted. Stray drops outside the goal are drawn as dots and the result says
-  "N drops splashed out". A pour is cut off after 40 seconds, with a "Time left"
-  countdown for the last 10. The result screen shows the world and level ("Spring 1-3").
+  "N drops splashed out". A pour is cut off after 30 seconds. Once the gate opens the ink bar
+  becomes a blue pour-timer bar (with a stopwatch icon) that drains while the water
+  flows, and "Time left" shows for the last 10 seconds. The result screen shows the world and level ("Spring 1-3").
   Level 1-2's hint tells players the score counts once the water stops.
+- Slippier water (13 Dec 2026, Conor: "small droplets have too much drag"): wall and
+  line friction is 0.02 (was 0.05), set in `Levels.make_sim()`. A line end within 30 px
+  of a side edge seals to the edge, and a goal beside an edge gets a short lip, because
+  single drops were slipping through those gaps. Every level's designer solution now
+  scores 100%; keep it that way (100% must be reachable on every level).
 
 ## Phone testing (web build)
 

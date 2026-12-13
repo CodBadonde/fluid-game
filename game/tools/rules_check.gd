@@ -7,7 +7,7 @@ extends SceneTree
 ## 5. The designer solution fits in the ink and earns 3 stars.
 ## Prints "ALL LEVELS PASS" at the end if everything is fine.
 
-const STEPS_MAX := 2400 # 40 s, same cut-off as the game
+const STEPS_MAX := 1800 # 30 s, same cut-off as the game
 
 
 func _initialize() -> void:
