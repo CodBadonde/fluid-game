@@ -155,11 +155,13 @@ Output goes to `game/bin/`. Commit the rebuilt libraries along with the source c
   small stars beside the ink/timer bar light up live as the score passes 1, 2 and 3 stars
   (only once every ring is hit). Tutorial levels (with a `guide`) show a fingertip tracing
   the guide until the player draws. Level tiles pop in; locked tiles show their number.
-- Title loop (Conor's idea, 13 Dec 2026): the title sits still for about 2 seconds so it
-  can be read, a wobbly hand-drawn coral line sketches itself in, the word "Water"
-  melts into real simulated water that runs down the line into a bucket, the bucket's
-  plug slides open and it drains away behind the Play button, then the word fades back
-  and the loop repeats. The simulation is paused whenever the water is still.
+- Title loop (Conor's idea, 13 Dec 2026): the word "Water" is built from real water
+  particles (`FluidSim.set_positions`, points made by `tools/make_title_word.py`) and
+  held still for about 2 seconds so it can be read. A wobbly hand-drawn coral line
+  sketches itself in, the word lets go and drops as water down the line into a bucket,
+  the bucket's plug slides open onto a second hand-drawn line that carries the water
+  off the right edge of the screen, then the word fades back in and the loop repeats.
+  The simulation is paused whenever the water is still.
 - Polish round 2 (13 Dec 2026): buttons carry icons drawn in code (`UI.draw_icon`), Settings
   uses on/off switches (`UI.toggle_row`), Pause is Resume / Restart / Levels plus one row of
   music, sound and vibration icons (a slash means off). 3 stars sets off a gold burst

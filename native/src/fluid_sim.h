@@ -26,6 +26,7 @@ public:
 	~FluidSim();
 
 	void reset(int p_count, const Rect2 &p_spawn);
+	void set_positions(const PackedVector2Array &p_points);
 	// p_points holds segment endpoint pairs (a0, b0, a1, b1, ...),
 	// p_radii one collision radius per segment.
 	void set_segments(const PackedVector2Array &p_points, const PackedFloat32Array &p_radii);

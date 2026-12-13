@@ -9,24 +9,26 @@ var t := 0.0
 var settings: Control
 var reset_armed := false
 
-# Title loop (Conor's idea, 13 Dec 2026). The title sits still long enough to
-# read, then a hand-drawn coral line sketches itself in, the word "Water" melts
-# into real water from the game's simulation, runs down the line into the bucket,
-# the bucket drains away behind the Play button, and the word comes back.
+# Title loop (Conor's idea, 13 Dec 2026). The word "Water" is made of real water
+# particles from the game's simulation (positions from tools/make_title_word.py),
+# held still long enough to read. A hand-drawn coral line sketches itself in, the
+# word lets go and all of it drops together, runs down the line into the bucket,
+# the bucket drains onto a second line that carries it off the right edge, and
+# the word fades back in.
 # The bucket's walls are part of the simulation and drawn in front of the water,
 # so water never shows through or over it. Tap the scene to replay.
+const TitleWord := preload("res://scripts/title_word.gd")
+
 enum { READ, SKETCH, MELT, POUR, FULL, DRAIN, RETURN }
 
-const POUR_N := 300
 const WORD_Y := 360.0 # baseline of "Water"
 const WORD_SIZE := 170
-const STRIP := Rect2(150, 320, 420, 42) # where the word's water appears
 const BUCKET := Rect2(492, 596, 186, 124)
 const PLUG_W := 64.0
 const SCENE_H := 940.0 # water is drawn down to here (behind the Play button)
 const READ_T := 1.8
 const READ_AGAIN_T := 1.2
-const SKETCH_T := 0.9
+const SKETCH_T := 1.2
 const MELT_T := 0.45
 
 var sim: Node2D
@@ -34,6 +36,7 @@ var water_vp: SubViewport
 var water_view: Sprite2D
 var front: Node2D
 var line_pts := PackedVector2Array()
+var drain_pts := PackedVector2Array()
 var phase := READ
 var phase_t := 0.0
 var loops := 0
@@ -62,6 +65,7 @@ func build() -> void:
 
 func _build_pour() -> void:
 	line_pts = _hand_line()
+	drain_pts = _drain_line()
 	water_vp = SubViewport.new()
 	water_vp.size = Vector2i(360, int(SCENE_H * 0.5))
 	water_vp.transparent_bg = true
@@ -86,7 +90,7 @@ func _build_pour() -> void:
 	if ClassDB.class_exists("FluidSim"):
 		sim = Levels.make_sim()
 		# Taller than the scene so drained water falls away out of sight.
-		sim.world_size = Vector2(720, 1500)
+		sim.world_size = Vector2(900, 1500) # wider than the screen: drained water runs off the right edge
 		var mat := CanvasItemMaterial.new()
 		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		sim.material = mat
@@ -108,15 +112,26 @@ func _hand_line() -> PackedVector2Array:
 	return pts
 
 
+## The drain line: from under the bucket's plug, wobbling down and off the right edge.
+func _drain_line() -> PackedVector2Array:
+	var pts := PackedVector2Array([Vector2(534, 724), Vector2(538, 754)])
+	var a := Vector2(548, 760)
+	var b := Vector2(790, 826)
+	for i in 9:
+		var k := i / 8.0
+		var wob := 0.0 if i == 0 or i == 8 else sin(k * 13.0 + 1.3) * 3.5
+		pts.append(a.lerp(b, k) + Vector2(0, wob))
+	return pts
+
+
 func _start_loop(read_t: float) -> void:
 	phase = READ
 	phase_t = -read_t
 	still_t = 0.0
 	plug = 0.0
 	plug_open = false
-	water_view.visible = false
 	if sim:
-		sim.reset(POUR_N, STRIP)
+		sim.set_positions(PackedVector2Array(TitleWord.POINTS))
 		sim.paused = true
 		_push_walls()
 
@@ -138,11 +153,10 @@ func _push_walls() -> void:
 	add.call(Vector2(mid + PLUG_W * 0.5, y1), Vector2(x1, y1), Levels.WALL_R)
 	if not plug_open:
 		add.call(Vector2(mid - PLUG_W * 0.5, y1), Vector2(mid + PLUG_W * 0.5, y1), Levels.WALL_R)
-	if phase <= SKETCH:
-		add.call(Vector2(STRIP.position.x - 8, STRIP.end.y + 8), Vector2(STRIP.end.x + 8, STRIP.end.y + 8), Levels.WALL_R)
-	if phase >= MELT:
-		for i in line_pts.size() - 1:
-			add.call(line_pts[i], line_pts[i + 1], Levels.LINE_R + 1)
+	for i in line_pts.size() - 1:
+		add.call(line_pts[i], line_pts[i + 1], Levels.LINE_R + 1)
+	for i in drain_pts.size() - 1:
+		add.call(drain_pts[i], drain_pts[i + 1], Levels.LINE_R + 1)
 	sim.set_segments(pts, radii)
 
 
@@ -190,11 +204,11 @@ func _process(delta: float) -> void:
 		SKETCH:
 			if phase_t >= SKETCH_T:
 				_set_phase(MELT)
-				water_view.visible = true
-				Sfx.play("plip", -3.0, -6.0)
+				# The word lets go: all of it drops at once.
+				if sim:
+					sim.paused = false
+				Sfx.play("splash", 0.0, -10.0)
 		MELT:
-			if phase_t >= MELT_T * 0.5 and sim and sim.paused:
-				sim.paused = false
 			if phase_t >= MELT_T:
 				_set_phase(POUR)
 		POUR:
@@ -220,9 +234,16 @@ func _process(delta: float) -> void:
 			var left: int = sim.count_in_rect(BUCKET.grow(4)) if sim else 0
 			if (left < 4 and phase_t > 0.8) or phase_t > 6.0:
 				_set_phase(RETURN)
+				# The word reappears, made of fresh water, and fades in.
+				if sim:
+					sim.set_positions(PackedVector2Array(TitleWord.POINTS))
+					sim.paused = true
+				water_view.modulate.a = 0.0
 		RETURN:
+			water_view.modulate.a = clampf(phase_t / 0.6, 0.0, 1.0)
 			if phase_t > 0.7:
 				loops += 1
+				water_view.modulate.a = 1.0
 				_start_loop(READ_AGAIN_T)
 	front.queue_redraw()
 
@@ -238,21 +259,6 @@ func _draw() -> void:
 ## The word, the line, the bucket and its plug, drawn in front of the water.
 func _draw_front() -> void:
 	var f := Pal.get_font()
-	# "Water": solid while it's read, squashes down into its water as it melts,
-	# and fades back in once the bucket has drained.
-	var word_a := 1.0
-	var squash := 1.0
-	match phase:
-		MELT:
-			squash = 1.0 - clampf(phase_t / MELT_T, 0.0, 1.0)
-		POUR, FULL, DRAIN:
-			word_a = 0.0
-		RETURN:
-			word_a = clampf(phase_t / 0.6, 0.0, 1.0)
-	if word_a > 0.0 and squash > 0.02:
-		front.draw_set_transform(Vector2(0, WORD_Y), 0.0, Vector2(1.0 + 0.12 * (1.0 - squash), squash))
-		front.draw_string(f, Vector2(0, 0), "Water", HORIZONTAL_ALIGNMENT_CENTER, 720, WORD_SIZE, Color(Pal.WATER, word_a))
-		front.draw_set_transform(Vector2.ZERO)
 	# The coral line sketches itself in, then rubs out as the word returns.
 	var k := 1.0
 	if phase == READ:
@@ -261,14 +267,23 @@ func _draw_front() -> void:
 		k = ease(clampf(phase_t / SKETCH_T, 0.0, 1.0), 0.5)
 	elif phase == RETURN:
 		k = 1.0 - clampf(phase_t / 0.5, 0.0, 1.0)
-	if k > 0.0:
-		var part := _partial(line_pts, k, phase == RETURN)
+	# The main line takes the first 70% of the sketch, the drain line the rest.
+	var k1 := clampf(k / 0.7, 0.0, 1.0)
+	var k2 := clampf((k - 0.7) / 0.3, 0.0, 1.0)
+	if phase == RETURN:
+		k1 = k
+		k2 = k
+	for pair in [[line_pts, k1], [drain_pts, k2]]:
+		var kk: float = pair[1]
+		if kk <= 0.0:
+			continue
+		var part := _partial(pair[0], kk, phase == RETURN)
 		var shadow := PackedVector2Array()
 		for p in part:
 			shadow.append(p + Vector2(0, 6))
 		UI.draw_round_polyline(front, shadow, Levels.LINE_R + 1, Pal.SHADOW)
 		UI.draw_round_polyline(front, part, Levels.LINE_R + 1, Pal.LINE)
-		if phase == SKETCH and k < 1.0:
+		if phase == SKETCH and kk < 1.0:
 			# The pen tip.
 			front.draw_circle(part[part.size() - 1], 13, Pal.INK, true, -1.0, true)
 	# Bucket
@@ -285,7 +300,8 @@ func _draw_front() -> void:
 	var shift := plug * (PLUG_W + 10)
 	UI.draw_capsule(front, Vector2(mid - PLUG_W * 0.5 + shift, y1 + 2), Vector2(mid + PLUG_W * 0.5 + shift, y1 + 2), r, Pal.INK.lightened(0.4))
 	if not sim:
-		front.draw_rect(Rect2(x0, y1 - 60, BUCKET.size.x, 60), Pal.WATER)
+		# No water simulation available: show the word as plain text.
+		front.draw_string(Pal.get_font(), Vector2(0, WORD_Y), "Water", HORIZONTAL_ALIGNMENT_CENTER, 720, WORD_SIZE, Pal.WATER)
 
 
 ## The first k (0..1) of a polyline by length; from_end keeps the last part instead.
