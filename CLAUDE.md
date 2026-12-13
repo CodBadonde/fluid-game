@@ -121,6 +121,10 @@ Output goes to `game/bin/`. Commit the rebuilt libraries along with the source c
   early. Drawing stops when the gate opens.
 - Retry keeps your lines (Undo and Clear remove them). Restart in the pause menu clears them.
 - You can't draw inside the start tank or in striped no-draw zones.
+- Personal bests (13 Dec 2026, after Conor's playtest): scores show one decimal, the
+  result card says "New best!" or your best, and level tiles show your best. At 100% the
+  chase becomes using the least ink (stored per level). Level select counts "Perfect
+  pours". Online leaderboards are a launch decision (see the hub).
 
 ## Phone testing (web build)
 

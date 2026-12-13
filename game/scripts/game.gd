@@ -620,7 +620,11 @@ func _finish() -> void:
 	result_stars = Levels.stars_for(g, result_pct, markers_ok)
 	var prev := SaveData.stars_of(lv.id)
 	var total_before := SaveData.total_stars()
+	prev_best = SaveData.best_of(lv.id)
+	prev_ink = SaveData.ink_of(lv.id)
 	SaveData.record(lv.id, result_stars, result_pct)
+	ink_pct = 100.0 * ink_used / g.ink
+	new_ink_best = result_pct >= 99.95 and SaveData.record_ink(lv.id, ink_pct)
 	_update_bars()
 	_set_world_view(true)
 	_show_result(markers_ok, prev, total_before)
@@ -655,6 +659,11 @@ var r_retry: Button
 var r_levels: Button
 var r_save: Button
 var r_star_t := [0.0, 0.0, 0.0]
+var r_best: Label
+var prev_best := -1.0
+var prev_ink := -1.0
+var ink_pct := 0.0
+var new_ink_best := false
 
 
 func _build_result() -> void:
@@ -673,6 +682,8 @@ func _build_result() -> void:
 	result_box.add_child(r_msg)
 	r_sub = UI.label("", 28, Pal.INK_SOFT)
 	result_box.add_child(r_sub)
+	r_best = UI.label("", 28, Pal.INK)
+	result_box.add_child(r_best)
 	r_retry = UI.button("Retry", _retry, "light", Vector2(0, 112), 42)
 	r_next = UI.button("Next", _next_level, "ink", Vector2(0, 112), 44)
 	r_levels = UI.button("Levels", func(): go_levels.emit(), "light", Vector2(0, 84), 32)
@@ -707,6 +718,9 @@ func _place_result() -> void:
 	r_msg.size = Vector2(w, 60 * k)
 	r_sub.position = Vector2(0, y + 268 * k)
 	r_sub.size = Vector2(w, 44 * k)
+	r_best.position = Vector2(cx - 270, y + 318 * k)
+	r_best.size = Vector2(540, 50)
+	r_best.pivot_offset = r_best.size * 0.5
 	var bw := minf(w - 48, 660.0)
 	var bx := (w - bw) * 0.5
 	var by := bottom_y - 112 - 16 - 84 - 14
@@ -762,6 +776,8 @@ func _show_result(markers_ok: bool, prev_stars: int, total_before: int) -> void:
 	r_pct.text = "0%"
 	var tw := create_tween()
 	tw.tween_method(func(v: float): r_pct.text = "%d%%" % int(v), 0.0, floorf(result_pct), 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func(): r_pct.text = _score_text(result_pct))
+	_show_best()
 	for i in 3:
 		if i < result_stars:
 			tw.tween_callback(_pop_star.bind(i, i >= prev_stars))
@@ -769,6 +785,54 @@ func _show_result(markers_ok: bool, prev_stars: int, total_before: int) -> void:
 	r_msg.pivot_offset = Vector2(r_msg.size.x * 0.5, 30)
 	r_msg.scale = Vector2(0.6, 0.6)
 	create_tween().tween_property(r_msg, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Scores show one decimal (97.4%) so small improvements count.
+func _score_text(v: float) -> String:
+	if v >= 99.95:
+		return "100%"
+	return "%.1f%%" % v
+
+
+## Personal best line: "New best!" in a gold pill, or the best so far.
+func _show_best() -> void:
+	var sb := StyleBoxFlat.new()
+	sb.set_corner_radius_all(25)
+	sb.anti_aliasing = true
+	if result_pct >= 99.95:
+		# At 100% the chase is using less ink.
+		if new_ink_best and prev_ink >= 0.0:
+			r_best.text = "Least ink yet!  %d%% used" % roundi(ink_pct)
+			sb.bg_color = Pal.GOLD
+		elif new_ink_best:
+			r_best.text = "Used %d%% ink. Try with less!" % roundi(ink_pct)
+			sb.bg_color = Color(Pal.INK, 0.08)
+		else:
+			r_best.text = "%d%% ink used  ·  your least %d%%" % [roundi(ink_pct), roundi(prev_ink)]
+			sb.bg_color = Color(Pal.INK, 0.08)
+		r_best.add_theme_stylebox_override("normal", sb)
+		if new_ink_best and prev_ink >= 0.0:
+			_pop_best()
+		return
+	if result_pct > prev_best + 0.05 and prev_best >= 0.0:
+		r_best.text = "New best!  was %s" % _score_text(prev_best)
+		sb.bg_color = Pal.GOLD
+		_pop_best()
+	elif prev_best < 0.0:
+		r_best.text = "First try"
+		sb.bg_color = Color(Pal.INK, 0.08)
+	else:
+		r_best.text = "Your best  %s" % _score_text(maxf(prev_best, result_pct))
+		sb.bg_color = Color(Pal.INK, 0.08)
+	r_best.add_theme_stylebox_override("normal", sb)
+
+
+func _pop_best() -> void:
+	r_best.scale = Vector2(0.5, 0.5)
+	var tw := create_tween()
+	tw.tween_interval(0.8)
+	tw.tween_property(r_best, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_callback(func(): Sfx.play("chime", 12, -6.0))
 
 
 func _fmt_pct(v: float) -> String:

@@ -6,6 +6,7 @@ const PATH := "user://save.json"
 
 static var stars := {} # level id -> best stars (0..3)
 static var best := {} # level id -> best % in goal
+static var ink := {} # level id -> least ink used (% of the level's ink) on a 100% pour
 static var music_on := true
 static var sfx_on := true
 static var vibrate_on := true
@@ -29,6 +30,7 @@ static func load_data() -> void:
 	is_new = false
 	stars = d.get("stars", {})
 	best = d.get("best", {})
+	ink = d.get("ink", {})
 	music_on = d.get("music", true)
 	sfx_on = d.get("sfx", true)
 	vibrate_on = d.get("vibrate", true)
@@ -41,12 +43,38 @@ static func save() -> void:
 	if f == null:
 		return
 	f.store_string(JSON.stringify({
-		"version": 1, "stars": stars, "best": best, "music": music_on,
+		"version": 1, "stars": stars, "best": best, "ink": ink, "music": music_on,
 		"sfx": sfx_on, "vibrate": vibrate_on, "stats": show_stats}))
 
 
 static func stars_of(id: String) -> int:
 	return int(stars.get(id, 0))
+
+
+static func best_of(id: String) -> float:
+	return float(best.get(id, -1.0))
+
+
+static func ink_of(id: String) -> float:
+	return float(ink.get(id, -1.0))
+
+
+## Records the ink used on a 100% pour. Returns true if it's the least so far.
+static func record_ink(id: String, ink_pct: float) -> bool:
+	var old := ink_of(id)
+	if old >= 0.0 and ink_pct >= old - 0.05:
+		return false
+	ink[id] = ink_pct
+	save()
+	return true
+
+
+static func perfect_count() -> int:
+	var n := 0
+	for k in best:
+		if float(best[k]) >= 99.95:
+			n += 1
+	return n
 
 
 static func total_stars() -> int:
@@ -81,4 +109,5 @@ static func next_level() -> int:
 static func reset_progress() -> void:
 	stars = {}
 	best = {}
+	ink = {}
 	save()

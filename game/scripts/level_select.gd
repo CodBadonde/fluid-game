@@ -38,7 +38,7 @@ func place() -> void:
 	var x0 := 360 - grid_w * 0.5
 	var rows := ceili(Levels.count() / float(COLS))
 	var grid_h := rows * TILE + (rows - 1) * GAP
-	var y0 := maxf(top_y + 250, 720 - grid_h * 0.5 + 60)
+	var y0 := maxf(top_y + 300, 720 - grid_h * 0.5 + 80)
 	for i in tiles.size():
 		var r := i / COLS
 		var c := i % COLS
@@ -63,6 +63,23 @@ func _draw() -> void:
 	var f := Pal.get_font()
 	draw_string(f, Vector2(0, top_y + 190), "World 1  ·  %s" % Levels.WORLDS[0].name, HORIZONTAL_ALIGNMENT_CENTER, 720, 56, Pal.INK)
 	star_pill(self, Vector2(right_x - 24, top_y + 34), "%d / %d" % [SaveData.total_stars(), Levels.count() * 3])
+	# Completionist count: levels poured at 100%.
+	draw_drop(self, Vector2(250, top_y + 252), 16, true)
+	draw_string(f, Vector2(274, top_y + 264), "Perfect pours  %d / %d" % [SaveData.perfect_count(), Levels.count()], HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Pal.INK)
+
+
+## A water drop with a tick: the badge for a 100% pour.
+static func draw_drop(ci: CanvasItem, c: Vector2, r: float, filled: bool) -> void:
+	var pts := PackedVector2Array()
+	for i in 24:
+		var a := -PI * 0.25 + i * (PI * 1.5) / 23.0
+		pts.append(c + Vector2(cos(a), sin(a)) * r)
+	pts.append(c + Vector2(0, -r * 1.75))
+	ci.draw_colored_polygon(pts, Pal.WATER if filled else Color(Pal.INK, 0.1))
+	pts.append(pts[0])
+	ci.draw_polyline(pts, Pal.INK, maxf(2.0, r * 0.14), true)
+	if filled:
+		ci.draw_polyline(PackedVector2Array([c + Vector2(-r * 0.45, r * 0.05), c + Vector2(-r * 0.1, r * 0.4), c + Vector2(r * 0.5, -r * 0.3)]), Pal.WHITE, maxf(2.0, r * 0.2), true)
 
 
 func _draw_tile(ci: Control, i: int, open: bool, lv: Dictionary) -> void:
@@ -78,7 +95,15 @@ func _draw_tile(ci: Control, i: int, open: bool, lv: Dictionary) -> void:
 	if i == SaveData.next_level() and SaveData.stars_of(lv.id) == 0:
 		var pulse := 0.5 + 0.5 * sin(t * 4.0)
 		ci.draw_arc(s * 0.5, s.x * 0.5 - 6 + 3 * pulse, 0, TAU, 48, Color(Pal.GOLD, 0.9), 6.0, true)
-	ci.draw_string(f, Vector2(0, s.y * 0.5 + 10), lv.id, HORIZONTAL_ALIGNMENT_CENTER, s.x, 56, Pal.INK)
+	ci.draw_string(f, Vector2(0, s.y * 0.5 + 6), lv.id, HORIZONTAL_ALIGNMENT_CENTER, s.x, 56, Pal.INK)
+	var b := SaveData.best_of(lv.id)
+	if b >= 0.0:
+		var txt := "%.1f%%" % b
+		if b >= 99.95:
+			txt = "ink %d%%" % roundi(SaveData.ink_of(lv.id)) if SaveData.ink_of(lv.id) >= 0.0 else "100%"
+		ci.draw_string(f, Vector2(0, 46), txt, HORIZONTAL_ALIGNMENT_CENTER, s.x, 26, Pal.INK_SOFT)
+	if b >= 99.95:
+		draw_drop(ci, Vector2(s.x - 32, 40), 14, true)
 	var st := SaveData.stars_of(lv.id)
 	for k in 3:
 		UI.draw_star(ci, Vector2(s.x * 0.5 + (k - 1) * 44, s.y - 40), 18, k < st)
