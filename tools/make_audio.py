@@ -8,7 +8,8 @@ filtered noise, so we own all of it. Re-run after changing anything here:
 
 There are three sound styles the player can pick in Settings (Glass, Wood and
 Bubble). Each gets its own folder, game/audio/<style>/, holding the same set of
-files: short effects as .wav, and the loops and music as .ogg.
+effects (.wav) and loops (.ogg). Music is per world, the same for everyone:
+game/audio/music/<world>.ogg.
 
 Phone-first: phone speakers play almost nothing below about 300 Hz, so low
 sounds (the gate clunk, bass notes) carry upper harmonics that a phone can
@@ -329,19 +330,24 @@ def make_sfx(style, d):
     wav("preview", buf, 0.6)
 
 
-# Music settings for each style. Longer loops (about 1.5 to 2 minutes, in two
+# Music is per WORLD, the same for every player; sound styles change only the
+# effects. Longer loops (about 1.5 to 2 minutes, in two
 # sections) so the music doesn't wear thin: the most common complaint about
 # puzzle-game music is a short loop that repeats.
 MUSIC = {
-    "glass": dict(bpm=72, voice=lambda f: keys(f, 1.8, 0.9), vel=(0.22, 0.13), pad=0.05, drips=True, rest=0.3),
-    "wood": dict(bpm=66, voice=lambda f: marimba(f, 1.4, 0.5), vel=(0.26, 0.16), pad=0.035, drips=False, rest=0.35),
+    "spring": dict(bpm=72, voice=lambda f: keys(f, 1.8, 0.9), vel=(0.22, 0.13), pad=0.05, drips=True, rest=0.3),
+}
+# Ready-made tracks for later worlds (heard on the test build as the Wood and
+# Bubble music). Move one into MUSIC, under the world's name, when that world exists.
+MUSIC_LATER = {
+    "marimba": dict(bpm=66, voice=lambda f: marimba(f, 1.4, 0.5), vel=(0.26, 0.16), pad=0.035, drips=False, rest=0.35),
     "bubble": dict(bpm=84, voice=lambda f: pluck(f, 0.9, 0.25), vel=(0.24, 0.15), pad=0.03, drips=True, rest=0.4),
 }
 
 
-def make_music(style, d):
-    """A calm, watery loop in two sections, in the style's own instrument."""
-    m = MUSIC[style]
+def make_music(world, d):
+    """A calm, watery loop in two sections for one world."""
+    m = MUSIC[world]
     beat = 60 / m["bpm"]
     bars = 32
     total = bars * 4 * beat
@@ -385,7 +391,7 @@ def make_music(style, d):
         if m["drips"]:
             for _ in range(r.integers(1, 3)):
                 at = t0 + r.uniform(0, 4 * beat)
-                if style == "bubble":
+                if m["voice"] is MUSIC_LATER["bubble"]["voice"]:
                     drip = bloop(r.uniform(900, 1500), 0.15, 0.04)
                 else:
                     dt = t_axis(0.15)
@@ -397,7 +403,7 @@ def make_music(style, d):
     dl = int(SR * beat * 0.75)
     echo = np.roll(lp(buf, 2500), dl) * 0.28 + np.roll(lp(buf, 1800), 2 * dl) * 0.12
     buf = hp(buf + echo, 60)
-    save_ogg(d, "music", norm(buf, 0.55), q=1)
+    save_ogg(d, world, norm(buf, 0.55), q=1)
 
 
 STYLES = ["glass", "wood", "bubble"]
@@ -411,8 +417,13 @@ def main():
         d = os.path.join(OUT, style)
         os.makedirs(d, exist_ok=True)
         make_sfx(style, d)
-        make_music(style, d)
         print("made", style)
+    md = os.path.join(OUT, "music")
+    os.makedirs(md, exist_ok=True)
+    for world in MUSIC:
+        rng = np.random.default_rng(7)
+        make_music(world, md)
+        print("made music", world)
 
 
 if __name__ == "__main__":

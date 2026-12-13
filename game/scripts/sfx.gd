@@ -4,7 +4,8 @@ class_name Sfx
 ##
 ## There are three sound styles (Settings > Sound style). Each style has its own
 ## folder in res://audio/ with the same file names, so switching style just
-## reloads the sounds.
+## reloads the effects. Music belongs to the world, not the style:
+## res://audio/music/<world>.ogg, the same for every player.
 
 const NAMES := ["tick", "tick_last", "clunk", "splash", "chime", "star", "tap", "plip",
 	"fanfare", "so_close", "fail", "clear", "preview"]
@@ -22,6 +23,7 @@ static var _music: AudioStreamPlayer
 static var _loops := {}
 static var _root: Node
 static var _style := ""
+static var _world := ""
 static var _duck_tween: Tween
 static var _last_plip := 0
 static var _shown := "" # style on the Settings button (may be a locked one being previewed)
@@ -49,6 +51,7 @@ static func _ensure() -> void:
 	_music.volume_db = MUSIC_DB
 	_root.add_child(_music)
 	_style = ""
+	_world = ""
 	_load_style()
 
 
@@ -70,7 +73,19 @@ static func _load_style() -> void:
 		p.stream = s
 		if was_playing:
 			p.play()
-	var m: AudioStreamOggVorbis = load(dir + "music.ogg")
+	if _music.stream == null:
+		set_world(Levels.WORLDS[0]["name"])
+
+
+
+## Switches the music to a world's own track (e.g. "Spring").
+static func set_world(world_name: String) -> void:
+	_ensure()
+	var key := world_name.to_lower()
+	if key == _world:
+		return
+	_world = key
+	var m: AudioStreamOggVorbis = load("res://audio/music/%s.ogg" % key)
 	m.loop = true
 	var music_was_playing := _music.playing
 	_music.stop()
