@@ -57,17 +57,7 @@ func place() -> void:
 func draw_background() -> void:
 	var r := Rect2(left_x, top_y, right_x - left_x, bottom_y - top_y)
 	var w: Dictionary = Levels.WORLDS[0]
-	var c0: Color = w.bg
-	var c1: Color = w.bg2
-	draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
-		PackedColorArray([c0, c0, c1, c1]))
-	var hills := PackedVector2Array()
-	for i in 25:
-		var x := left_x + (right_x - left_x) * i / 24.0
-		hills.append(Vector2(x, bottom_y - 220 + sin(x * 0.012) * 30 + cos(x * 0.005) * 20))
-	hills.append(Vector2(right_x, bottom_y))
-	hills.append(Vector2(left_x, bottom_y))
-	draw_colored_polygon(hills, Pal.BG3)
+	Scenery.draw(self, 0, r, w.bg, w.bg2)
 
 
 static func star_pill(ci: CanvasItem, pos: Vector2, text: String) -> void:
