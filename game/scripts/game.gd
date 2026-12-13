@@ -538,6 +538,8 @@ func _process(delta: float) -> void:
 	if state == DONE and result_t < 0.6:
 		bg.queue_redraw()
 	front.queue_redraw()
+	if not g.markers.is_empty():
+		back.queue_redraw()
 	ink_bar.queue_redraw()
 	if SaveData.show_stats:
 		_update_stats(delta)
@@ -1110,6 +1112,19 @@ func _draw_back() -> void:
 			back.draw_line(p0, p1, Color(Pal.INK, 0.22), 5.0, true)
 			t += step
 		back.draw_rect(rz, Color(Pal.INK, 0.4), false, 3.0, true)
+	# Markers (drawn behind the water so they never hide it): gold rings that fill as water passes, then show a tick
+	for i in g.markers.size():
+		var c: Vector2 = g.markers[i]
+		var r := Levels.MARKER_R * (1.0 + 0.3 * marker_pop[i] if i < marker_pop.size() else 1.0)
+		if i < marker_hit.size() and marker_hit[i]:
+			back.draw_circle(c, r, Pal.GOLD, true, -1.0, true)
+			back.draw_circle(c, r, Pal.INK, false, 4.0, true)
+			back.draw_polyline(PackedVector2Array([c + Vector2(-15, 1), c + Vector2(-4, 12), c + Vector2(16, -11)]), Pal.INK, 7.0, true)
+		else:
+			back.draw_circle(c, r, Pal.GOLD, false, 7.0, true)
+			var f: float = marker_frac[i] if i < marker_frac.size() else 0.0
+			if f > 0.0:
+				back.draw_arc(c, r - 12, -PI / 2, -PI / 2 + TAU * f, 32, Pal.GOLD, 10.0, true)
 	# Tutorial guide: dashed line showing where to draw
 	if (state == LOOK or state == COUNT) and lines.is_empty():
 		for gl in lv.get("guide", []):
@@ -1136,19 +1151,6 @@ func _draw_front() -> void:
 		UI.draw_capsule(front, gb, gb.lerp(mid, half), Levels.WALL_R, gate_col)
 	for p in g.pegs:
 		front.draw_circle(p, Levels.PEG_R, Pal.INK, true, -1.0, true)
-	# Markers: gold rings that fill as water passes, then show a tick
-	for i in g.markers.size():
-		var c: Vector2 = g.markers[i]
-		var r := Levels.MARKER_R * (1.0 + 0.3 * marker_pop[i] if i < marker_pop.size() else 1.0)
-		if i < marker_hit.size() and marker_hit[i]:
-			front.draw_circle(c, r, Pal.GOLD, true, -1.0, true)
-			front.draw_circle(c, r, Pal.INK, false, 4.0, true)
-			front.draw_polyline(PackedVector2Array([c + Vector2(-15, 1), c + Vector2(-4, 12), c + Vector2(16, -11)]), Pal.INK, 7.0, true)
-		else:
-			front.draw_circle(c, r, Pal.GOLD, false, 7.0, true)
-			var f: float = marker_frac[i] if i < marker_frac.size() else 0.0
-			if f > 0.0:
-				front.draw_arc(c, r - 12, -PI / 2, -PI / 2 + TAU * f, 32, Pal.GOLD, 10.0, true)
 	# Player's lines with a soft shadow beneath
 	for l in lines:
 		var sh := PackedVector2Array()
