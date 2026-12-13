@@ -2,9 +2,9 @@
 // R = how much water is here, G = how fast it's moving (used for foam).
 shader_type canvas_item;
 
-uniform vec4 deep_color : source_color = vec4(0.11, 0.33, 0.80, 1.0);
-uniform vec4 shallow_color : source_color = vec4(0.20, 0.50, 0.93, 1.0);
-uniform vec4 rim_color : source_color = vec4(0.52, 0.77, 1.0, 1.0);
+uniform vec4 deep_color : source_color = vec4(0.082, 0.416, 0.839, 1.0);
+uniform vec4 shallow_color : source_color = vec4(0.122, 0.545, 1.0, 1.0);
+uniform vec4 rim_color : source_color = vec4(0.624, 0.863, 1.0, 1.0);
 uniform vec4 foam_color : source_color = vec4(0.95, 0.98, 1.0, 1.0);
 uniform float threshold = 0.22;
 

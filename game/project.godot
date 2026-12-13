@@ -3,9 +3,13 @@ config_version=5
 
 [application]
 
-config/name="Fluid Physics Test"
-run/main_scene="res://main.tscn"
+boot_splash/bg_color=Color(0.953, 0.937, 0.902, 1)
+boot_splash/show_image=false
+
+config/name="Drawn to Water"
+run/main_scene="res://app.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://icon.png"
 
 [display]
 
@@ -14,11 +18,13 @@ window/size/viewport_height=1440
 window/size/window_width_override=405
 window/size/window_height_override=810
 window/stretch/mode="canvas_items"
-window/stretch/aspect="keep"
+window/stretch/aspect="expand"
 window/handheld/orientation=1
 
 [rendering]
 
+textures/vram_compression/import_etc2_astc=true
+
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-environment/defaults/default_clear_color=Color(0.925, 0.945, 0.965, 1)
+environment/defaults/default_clear_color=Color(0.953, 0.937, 0.902, 1)
