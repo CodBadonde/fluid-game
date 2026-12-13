@@ -46,6 +46,7 @@ void FluidSim::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("reset", "count", "spawn_rect"), &FluidSim::reset);
 	ClassDB::bind_method(D_METHOD("set_segments", "points", "radii"), &FluidSim::set_segments);
 	ClassDB::bind_method(D_METHOD("count_in_rect", "rect"), &FluidSim::count_in_rect);
+	ClassDB::bind_method(D_METHOD("get_average_speed"), &FluidSim::get_average_speed);
 	ClassDB::bind_method(D_METHOD("get_positions"), &FluidSim::get_positions);
 	ClassDB::bind_method(D_METHOD("get_particle_count"), &FluidSim::get_particle_count);
 	ClassDB::bind_method(D_METHOD("get_last_step_ms"), &FluidSim::get_last_step_ms);
@@ -63,6 +64,8 @@ void FluidSim::_bind_methods() {
 	FS_PROP(FLOAT, stiffness, set_stiffness, get_stiffness)
 	FS_PROP(FLOAT, near_stiffness, set_near_stiffness, get_near_stiffness)
 	FS_PROP(VECTOR2, gravity_px, set_gravity_px, get_gravity_px)
+	FS_PROP(FLOAT, viscosity, set_viscosity, get_viscosity)
+	FS_PROP(FLOAT, rest_damping, set_rest_damping, get_rest_damping)
 	FS_PROP(FLOAT, wall_friction, set_wall_friction, get_wall_friction)
 	FS_PROP(FLOAT, particle_draw_radius, set_particle_draw_radius, get_particle_draw_radius)
 	FS_PROP(BOOL, paused, set_paused, is_paused)
@@ -116,7 +119,7 @@ void FluidSim::reset(int p_count, const Rect2 &p_spawn) {
 	order.resize(count);
 
 	// Fill the spawn rect from the bottom up on a hex lattice.
-	float s = 0.5f * h;
+	float s = 0.42f * h; // roughly the spacing water settles at
 	const float w = p_spawn.size.x;
 	int per_row = std::max(1, int(w / s));
 	int rows = (count + per_row - 1) / per_row;
@@ -237,6 +240,79 @@ void FluidSim::step_once() {
 		vx[i] = x[i] - px[i];
 		vy[i] = y[i] - py[i];
 	}
+	if (viscosity > 0.0f) {
+		_smooth_velocities();
+	}
+	if (rest_damping > 0.0f) {
+		// Water that is barely moving settles instead of buzzing. Fades out
+		// smoothly above ~0.5 px/step so flowing water is unaffected.
+		const float lim = 0.5f;
+		for (int i = 0; i < count; i++) {
+			float s2 = vx[i] * vx[i] + vy[i] * vy[i];
+			if (s2 < lim * lim) {
+				float k = 1.0f - rest_damping * (1.0f - std::sqrt(s2) / lim);
+				vx[i] *= k;
+				vy[i] *= k;
+			}
+		}
+	}
+}
+
+// XSPH-style viscosity: nudge each pair of neighbours toward their shared
+// velocity. Pairwise and symmetric, so the water's overall momentum is kept
+// (it still flows and splashes) but the particle-vs-particle buzzing that
+// makes resting water look "alive" is damped out.
+void FluidSim::_smooth_velocities() {
+	const float h2 = h * h;
+	const float inv_h = 1.0f / h;
+	const float c = viscosity * 0.5f;
+	const float *X = x.data();
+	const float *Y = y.data();
+	float *VX = vx.data();
+	float *VY = vy.data();
+	const int *CS = cell_start.data();
+	for (int i = 0; i < count; i++) {
+		const int cell = cell_of[i];
+		const int cx = cell % gw, cy = cell / gw;
+		const int xa = cx > 0 ? cx - 1 : 0;
+		const int xb = cx < gw - 1 ? cx + 1 : gw - 1;
+		const int yb = cy < gh - 1 ? cy + 1 : gh - 1;
+		const float xi = X[i], yi = Y[i];
+		// Visit each pair once: j > i, rows cy..cy+1 (sorted order makes
+		// every earlier row's pairs already done).
+		for (int ry = cy; ry <= yb; ry++) {
+			int start = CS[ry * gw + xa];
+			const int end = CS[ry * gw + xb + 1];
+			if (start <= i) {
+				start = i + 1;
+			}
+			for (int j = start; j < end; j++) {
+				float dx = X[j] - xi, dy = Y[j] - yi;
+				float r2 = dx * dx + dy * dy;
+				if (r2 >= h2) {
+					continue;
+				}
+				float q = 1.0f - std::sqrt(r2) * inv_h;
+				float w = c * q * q;
+				float dvx = (VX[j] - VX[i]) * w, dvy = (VY[j] - VY[i]) * w;
+				VX[i] += dvx;
+				VY[i] += dvy;
+				VX[j] -= dvx;
+				VY[j] -= dvy;
+			}
+		}
+	}
+}
+
+float FluidSim::get_average_speed() const {
+	if (count == 0) {
+		return 0.0f;
+	}
+	double s = 0.0;
+	for (int i = 0; i < count; i++) {
+		s += std::sqrt(vx[i] * vx[i] + vy[i] * vy[i]);
+	}
+	return float(s / count);
 }
 
 void FluidSim::_build_grid() {

@@ -90,6 +90,11 @@ func _build_water() -> void:
 		return
 	sim = ClassDB.instantiate("FluidSim")
 	sim.world_size = Vector2(W, PLAY_H)
+	sim.radius = 19.0 # particle interaction radius (px)
+	sim.particle_draw_radius = 15.0
+	# One physics step per frame at most: if a phone can't keep up, the water
+	# moves in slight slow motion instead of the frame rate spiralling down.
+	sim.max_substeps = 1
 	var mat := CanvasItemMaterial.new()
 	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	sim.material = mat
@@ -285,9 +290,9 @@ func _process(delta: float) -> void:
 		var n: int = sim.get_particle_count() if sim else 0
 		var in_goal: int = sim.count_in_rect(goal_rect) if sim else 0
 		var pct: float = 100.0 * in_goal / maxi(n, 1)
-		stats_label.text = "FPS %d  (low %s)\nParticles %d\nPhysics %.2f ms/step  x%d\nIn goal %d%%" % [
+		stats_label.text = "FPS %d  (low %s)\nParticles %d\nPhysics %.2f ms/step\nIn goal %d%%" % [
 			fps, "-" if fps_min > 998 else str(int(fps_min)), n,
-			sim.get_last_step_ms() if sim else 0.0, sim.get_last_substeps() if sim else 0, int(pct)]
+			sim.get_last_step_ms() if sim else 0.0, int(pct)]
 
 
 func _draw_overlay() -> void:

@@ -29,6 +29,7 @@ public:
 	void set_segments(const PackedVector2Array &p_points, const PackedFloat32Array &p_radii);
 	int count_in_rect(const Rect2 &p_rect) const;
 	PackedVector2Array get_positions() const;
+	float get_average_speed() const;
 	int get_particle_count() const { return count; }
 	float get_last_step_ms() const { return last_step_ms; }
 	int get_last_substeps() const { return last_substeps; }
@@ -46,6 +47,10 @@ public:
 	float get_near_stiffness() const { return near_stiffness; }
 	void set_gravity_px(const Vector2 &v) { gravity = v; }
 	Vector2 get_gravity_px() const { return gravity; }
+	void set_rest_damping(float v) { rest_damping = v; }
+	float get_rest_damping() const { return rest_damping; }
+	void set_viscosity(float v) { viscosity = v; }
+	float get_viscosity() const { return viscosity; }
 	void set_wall_friction(float v) { wall_friction = v; }
 	float get_wall_friction() const { return wall_friction; }
 	void set_particle_draw_radius(float v);
@@ -82,11 +87,13 @@ private:
 
 	Vector2 world_size = Vector2(720, 1440);
 	float h = 14.0f;
-	float rest_density = 3.0f;
-	float stiffness = 0.5f;
-	float near_stiffness = 1.5f;
+	float rest_density = 5.0f;
+	float stiffness = 0.15f;
+	float near_stiffness = 0.4f;
 	Vector2 gravity = Vector2(0, 0.25f); // px / step^2
 	float wall_friction = 0.05f;
+	float viscosity = 0.3f; // XSPH velocity smoothing, 0..0.5
+	float rest_damping = 0.15f; // extra damping for nearly-still particles
 	float particle_radius = 3.5f; // collision radius against walls
 	float max_speed = 6.0f; // px / step, prevents tunnelling
 	int gw = 0, gh = 0;
@@ -111,6 +118,7 @@ private:
 	void _build_grid();
 	void _relax();
 	void _collide();
+	void _smooth_velocities();
 	void _ensure_render();
 	void _upload_render();
 };
