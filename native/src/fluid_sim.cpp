@@ -52,6 +52,8 @@ void FluidSim::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_last_step_ms"), &FluidSim::get_last_step_ms);
 	ClassDB::bind_method(D_METHOD("get_last_substeps"), &FluidSim::get_last_substeps);
 	ClassDB::bind_method(D_METHOD("step_once"), &FluidSim::step_once);
+	ClassDB::bind_method(D_METHOD("set_markers", "centers", "radii"), &FluidSim::set_markers);
+	ClassDB::bind_method(D_METHOD("get_marker_counts"), &FluidSim::get_marker_counts);
 
 #define FS_PROP(type, name, setter, getter)                                       \
 	ClassDB::bind_method(D_METHOD(#setter, "value"), &FluidSim::setter);          \
@@ -117,6 +119,11 @@ void FluidSim::reset(int p_count, const Rect2 &p_spawn) {
 	tpy.resize(count);
 	cell_of.resize(count);
 	order.resize(count);
+	flags.assign(count, 0);
+	tflags.resize(count);
+	for (int &m : mk_count) {
+		m = 0;
+	}
 
 	// Fill the spawn rect from the bottom up on a hex lattice.
 	float s = 0.42f * h; // roughly the spacing water settles at
@@ -240,6 +247,9 @@ void FluidSim::step_once() {
 		vx[i] = x[i] - px[i];
 		vy[i] = y[i] - py[i];
 	}
+	if (!mk_x.empty()) {
+		_update_markers();
+	}
 	if (viscosity > 0.0f) {
 		_smooth_velocities();
 	}
@@ -304,6 +314,52 @@ void FluidSim::_smooth_velocities() {
 	}
 }
 
+void FluidSim::set_markers(const PackedVector2Array &p_centers, const PackedFloat32Array &p_radii) {
+	const int n = std::min<int>(8, p_centers.size());
+	mk_x.resize(n);
+	mk_y.resize(n);
+	mk_r2.resize(n);
+	for (int m = 0; m < n; m++) {
+		mk_x[m] = p_centers[m].x;
+		mk_y[m] = p_centers[m].y;
+		float r = m < p_radii.size() ? p_radii[m] : 30.0f;
+		mk_r2[m] = r * r;
+	}
+	std::fill(flags.begin(), flags.end(), 0);
+	for (int &k : mk_count) {
+		k = 0;
+	}
+}
+
+void FluidSim::_update_markers() {
+	const int n = (int)mk_x.size();
+	for (int i = 0; i < count; i++) {
+		const float xi = x[i], yi = y[i];
+		uint8_t f = flags[i];
+		for (int m = 0; m < n; m++) {
+			const uint8_t bit = uint8_t(1u << m);
+			if (f & bit) {
+				continue;
+			}
+			float dx = xi - mk_x[m], dy = yi - mk_y[m];
+			if (dx * dx + dy * dy < mk_r2[m]) {
+				f |= bit;
+				mk_count[m]++;
+			}
+		}
+		flags[i] = f;
+	}
+}
+
+PackedInt32Array FluidSim::get_marker_counts() const {
+	PackedInt32Array out;
+	out.resize(mk_x.size());
+	for (int m = 0; m < (int)mk_x.size(); m++) {
+		out.set(m, mk_count[m]);
+	}
+	return out;
+}
+
 float FluidSim::get_average_speed() const {
 	if (count == 0) {
 		return 0.0f;
@@ -344,7 +400,9 @@ void FluidSim::_build_grid() {
 		ty[k] = y[i];
 		tpx[k] = px[i];
 		tpy[k] = py[i];
+		tflags[k] = flags[i];
 	}
+	flags.swap(tflags);
 	x.swap(tx);
 	y.swap(ty);
 	px.swap(tpx);

@@ -42,7 +42,7 @@ LOADER = r"""<script>
   var packed = { %MAP% };
   var realFetch = window.fetch.bind(window);
   var status = document.createElement('div');
-  status.style.cssText = 'position:fixed;left:0;right:0;bottom:40%;text-align:center;font:600 18px system-ui,sans-serif;color:#2b3448;z-index:10;pointer-events:none';
+  status.style.cssText = 'position:fixed;left:0;right:0;bottom:40%;text-align:center;font:600 18px system-ui,sans-serif;color:#1f2d3d;z-index:10;pointer-events:none';
   var loaded = 0, total = %TOTAL%;
   function show() { status.textContent = 'Loading ' + (loaded / 1048576).toFixed(1) + ' / ' + (total / 1048576).toFixed(1) + ' MB'; }
   document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(status); show(); });
@@ -98,9 +98,10 @@ def main(src: str, dst: str) -> None:
     html = open(os.path.join(src, "index.html"), encoding="utf-8").read()
     loader = LOADER.replace("%MAP%", ", ".join(f"'{k}': '{v}'" for k, v in mapping.items())).replace("%TOTAL%", str(total))
     html = html.replace("<script src=\"index.js\"></script>", loader + "<script src=\"index.js\"></script>", 1)
-    meta = ('<meta name="claude:search" content="A 2D water physics test built in Godot. Water sits in a tank, '
-            'a gate opens after a countdown and you draw lines with your finger to steer the flow into a goal tank. '
-            'Shows frames per second and particle count, with buttons to change the number of water particles.">')
+    meta = ('<meta name="claude:search" content="Drawn to Water, a 2D water physics puzzle game test build. '
+            'Water waits in a tank, a gate opens after a countdown and you draw lines with your finger to guide it '
+            'through gold rings into a goal tank. Ten levels, stars, sound and music.">'
+            '<style>html,body{background:#f3efe6}</style>')
     html = html.replace("</title>", "</title>\n" + meta, 1)
     assert loader in html, "could not find the index.js script tag to inject the loader"
     open(os.path.join(dst, "index.html"), "w", encoding="utf-8").write(html)
