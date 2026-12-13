@@ -4,6 +4,7 @@ extends Screen
 signal play
 signal levels
 
+var style_btn: Button
 var t := 0.0
 var drops: Array = []
 var settings: Control
@@ -122,6 +123,8 @@ func _build_settings() -> void:
 		["Sounds", func(): return SaveData.sfx_on, func(): SaveData.sfx_on = not SaveData.sfx_on],
 		["Vibration", func(): return SaveData.vibrate_on, func(): SaveData.vibrate_on = not SaveData.vibrate_on],
 		["Show FPS", func(): return SaveData.show_stats, func(): SaveData.show_stats = not SaveData.show_stats],
+		# Test build only: stands in for buying the full game until store purchases exist.
+		["Full game (test)", func(): return SaveData.full_game, _toggle_full_game],
 	]
 	for row in rows:
 		var b := UI.button("", func(): pass, "light")
@@ -137,10 +140,11 @@ func _build_settings() -> void:
 		col.add_child(b)
 	# Sound style: tap to hear the next one.
 	var style_b := UI.button("", func(): pass, "light")
-	style_b.text = "Sound style: " + Sfx.style_name()
+	style_btn = style_b
+	style_b.text = Sfx.style_label()
 	style_b.pressed.connect(func():
 		Sfx.next_style()
-		style_b.text = "Sound style: " + Sfx.style_name())
+		style_b.text = Sfx.style_label())
 	col.add_child(style_b)
 	var reset := UI.button("Reset progress", func(): pass, "light", Vector2(0, 90), 32)
 	reset.pressed.connect(func():
@@ -163,5 +167,13 @@ func _build_settings() -> void:
 	col.add_child(credit)
 
 
+func _toggle_full_game() -> void:
+	SaveData.full_game = not SaveData.full_game
+	Sfx.reset_shown()
+	style_btn.text = Sfx.style_label()
+
+
 func _open_settings() -> void:
+	Sfx.reset_shown()
+	style_btn.text = Sfx.style_label()
 	settings.visible = true

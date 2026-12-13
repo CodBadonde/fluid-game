@@ -84,6 +84,7 @@ var undo_btn: Button
 var clear_btn: Button
 var result_box: Control
 var pause_box: Control
+var style_btn: Button
 var stats_label: Label
 var banner: Label
 var star_pill: Control
@@ -1021,10 +1022,11 @@ func _build_pause() -> void:
 	refresh.call()
 	col.add_child(music)
 	col.add_child(sound)
-	var style_b := UI.button("Sound style: " + Sfx.style_name(), func(): pass, "light")
+	var style_b := UI.button(Sfx.style_label(), func(): pass, "light")
+	style_btn = style_b
 	style_b.pressed.connect(func():
 		Sfx.next_style()
-		style_b.text = "Sound style: " + Sfx.style_name())
+		style_b.text = Sfx.style_label())
 	col.add_child(style_b)
 
 
@@ -1036,6 +1038,8 @@ func _open_pause() -> void:
 	Sfx.loop_level("pour_loop", 0.0)
 	Sfx.loop_level("pencil_loop", 0.0)
 	pause_box.visible = true
+	Sfx.reset_shown()
+	style_btn.text = Sfx.style_label()
 
 
 func _close_pause() -> void:

@@ -10,6 +10,8 @@ const NAMES := ["tick", "tick_last", "clunk", "splash", "chime", "star", "tap", 
 	"fanfare", "so_close", "fail", "clear", "preview"]
 const STYLES := ["glass", "wood", "bubble"]
 const STYLE_NAMES := {"glass": "Glass", "wood": "Wood", "bubble": "Bubble"}
+## Glass is free. Wood and Bubble come with the full game (anyone can hear a preview).
+const FREE_STYLES := ["glass"]
 const POOL := 8
 const MUSIC_DB := -9.0
 
@@ -22,6 +24,7 @@ static var _root: Node
 static var _style := ""
 static var _duck_tween: Tween
 static var _last_plip := 0
+static var _shown := "" # style on the Settings button (may be a locked one being previewed)
 
 
 static func _ensure() -> void:
@@ -51,7 +54,7 @@ static func _ensure() -> void:
 
 ## Loads the sounds of the chosen style (SaveData.sound_style).
 static func _load_style() -> void:
-	var style: String = SaveData.sound_style if SaveData.sound_style in STYLES else "glass"
+	var style: String = SaveData.sound_style if is_unlocked(SaveData.sound_style) else "glass"
 	if style == _style:
 		return
 	_style = style
@@ -76,18 +79,49 @@ static func _load_style() -> void:
 		_music.play()
 
 
-## Moves to the next sound style, saves it and plays a short preview.
+static func is_unlocked(style: String) -> bool:
+	return style in STYLES and (SaveData.full_game or style in FREE_STYLES)
+
+
+## Moves the Settings button to the next sound style and plays its preview.
+## An unlocked style is chosen and saved; a locked one is only previewed, and the
+## game keeps playing the style already chosen. Only the chosen style's sounds
+## are ever loaded, so having three styles costs nothing while playing.
 static func next_style() -> void:
-	var i := STYLES.find(SaveData.sound_style)
-	SaveData.sound_style = STYLES[(i + 1) % STYLES.size()]
-	SaveData.save()
+	_ensure()
+	var cur := _shown if _shown != "" else SaveData.sound_style
+	var nxt: String = STYLES[(STYLES.find(cur) + 1) % STYLES.size()]
+	_shown = nxt
+	if is_unlocked(nxt):
+		SaveData.sound_style = nxt
+		SaveData.save()
+		_load_style()
+		play("preview")
+	elif SaveData.sfx_on:
+		# Just the one short preview file of the locked style.
+		var p := _players[_next]
+		if not p.is_inside_tree():
+			return
+		_next = (_next + 1) % POOL
+		p.stream = load("res://audio/%s/preview.wav" % nxt)
+		p.pitch_scale = 1.0
+		p.volume_db = 0.0
+		p.play()
+
+
+## Text for the Settings button, e.g. "Sound: Wood (full game)".
+static func style_label() -> String:
+	var s := _shown if _shown != "" else SaveData.sound_style
+	if not is_unlocked(s):
+		return "Sound: %s (full game)" % STYLE_NAMES[s]
+	return "Sound style: " + STYLE_NAMES.get(s, "Glass")
+
+
+## Call when a menu opens so its button shows the style in use.
+static func reset_shown() -> void:
+	_shown = ""
 	_ensure()
 	_load_style()
-	play("preview")
-
-
-static func style_name() -> String:
-	return STYLE_NAMES.get(SaveData.sound_style, "Glass")
 
 
 ## Plays a one-shot sound. pitch 1.0 = as recorded; semitones shift it.
