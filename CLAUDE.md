@@ -111,7 +111,11 @@ It must end with `ALL LEVELS PASS`.
   levels so the natural line doesn't run downhill into a side edge.
 - **World 4 Dunes:** *cups* from 4-1 (an open cup with a dashed gold fill line;
   fill it to the line and its floor slides open, along with its linked door if it
-  has one) and *two start tanks* from 4-4 (they open together and share the water).
+  has one) and *two start tanks* from 4-9 (they open together and split the water
+  evenly, so one tank alone can reach 50%: lay out two-tank levels so each tank's
+  water needs its own line). Every cup level locks something with the cup (the
+  goal, another cup's lid) and keeps the cup off the natural path. A cup beside a
+  side edge must touch it, or water runs down the gap.
 - **World 5 Woods:** *tippers* from 5-1 (a bucket with a dashed gold fill line; fill it
   to the line and it falls over on its hinge, the gold pin at the bottom corner, throwing
   its water to that side and getting out of the way of the stream) and *seesaws* from
