@@ -93,22 +93,38 @@ static func draw_back(ci: CanvasItem, g: Dictionary, looking: bool, key_frac: Ar
 
 
 ## Wind: faint streaks with arrow heads drifting the way it blows. Before the
-## pour they show the wind to come; during it they follow its strength.
-static func _draw_wind(ci: CanvasItem, g: Dictionary, looking: bool, now: float) -> void:
+## pour they show the wind to come; during it they follow its strength, and they
+## fade away once it has died down.
+static func wind_shown(g: Dictionary, looking: bool) -> float:
+	if not looking:
+		return g.wind_now
+	if g.wind.get("mode", "steady") == "gust":
+		return float(g.wind.x) * 0.6
+	return Levels.wind_target(g)
+
+
+## Moves the streaks on by one frame. Their position is kept (not worked out
+## from the clock), so a change in strength or direction never makes them jump.
+static func advance_wind(g: Dictionary, looking: bool, delta: float) -> void:
+	if g.wind.is_empty():
+		return
+	var full := maxf(absf(float(g.wind.x)), 0.001)
+	g.wind_phase = float(g.get("wind_phase", 0.0)) + delta * 480.0 * wind_shown(g, looking) / full
+
+
+static func _draw_wind(ci: CanvasItem, g: Dictionary, looking: bool, _now: float) -> void:
 	var full := absf(float(g.wind.x))
-	var w: float = Levels.wind_target(g) if looking else g.wind_now
-	if looking and g.wind.get("mode", "steady") == "gust":
-		w = float(g.wind.x) * 0.6
-	var dir := signf(w) if w != 0.0 else signf(float(g.wind.x))
+	var w := wind_shown(g, looking)
 	var k := clampf(absf(w) / maxf(full, 0.001), 0.0, 1.0)
-	var a := 0.07 + 0.2 * k
-	var speed := 60.0 + 420.0 * k
+	if k < 0.02:
+		return
+	var dir := signf(w)
+	var a := 0.22 * k
+	var phase := float(g.get("wind_phase", 0.0))
 	for i in 14:
 		var y := 170.0 + fmod(i * 337.0, 1000.0)
 		var sl := 50.0 + fmod(i * 53.0, 50.0)
-		var x := fposmod(i * 211.0 + now * speed * (0.8 + 0.05 * (i % 5)), Levels.W + 200.0) - 100.0
-		if dir < 0.0:
-			x = Levels.W - x
+		var x := fposmod(i * 211.0 + phase * (0.8 + 0.05 * (i % 5)), Levels.W + 200.0) - 100.0
 		var tail := Vector2(x - dir * sl, y)
 		var head := Vector2(x, y)
 		ci.draw_line(tail, head, Color(Pal.INK, a), 4.0, true)

@@ -647,6 +647,7 @@ func _process(delta: float) -> void:
 		r_stars.queue_redraw()
 
 	_update_drops(delta)
+	Mech.advance_wind(g, state == LOOK or state == COUNT, delta)
 	if state == POUR:
 		world.position.x = sin(Time.get_ticks_msec() * 0.09) * 6.0 * shake if shake > 0.0 else 0.0
 	if state == DONE and result_t < 0.6:
