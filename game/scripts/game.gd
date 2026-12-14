@@ -768,7 +768,7 @@ func _check_finished(delta: float) -> void:
 	# down a long ramp still counts.
 	var goal_steady := goal_count == check_goal
 	check_goal = goal_count
-	if tank_empty and still and goal_steady:
+	if tank_empty and still and goal_steady and not Levels.parts_busy(g):
 		calm_time += 0.25
 	else:
 		calm_time = 0.0

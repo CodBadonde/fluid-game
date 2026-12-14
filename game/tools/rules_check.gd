@@ -172,7 +172,7 @@ static func run_level(g: Dictionary, lines: Array) -> Dictionary:
 			var in_goal: int = sim.count_in_rect(g.goal)
 			var steady := in_goal == last_goal
 			last_goal = in_goal
-			if tank_empty and steady and sim.get_average_speed() < 0.25:
+			if tank_empty and steady and sim.get_average_speed() < 0.25 and not Levels.parts_busy(g):
 				calm += 15
 				if calm >= Levels.calm_needed(g) * 60.0:
 					break

@@ -1597,7 +1597,7 @@ static func update_movers(g: Dictionary, sim: Node2D, steps: int) -> Array:
 					st.full = g.t
 					st.since = g.t
 					st.n = n
-				elif st.full >= 0.0 and n > st.n:
+				elif st.full >= 0.0 and n > st.n + 3:
 					st.since = g.t
 					st.n = n
 				if st.full >= 0.0 and (g.t - st.since >= CAR_SETTLE or g.t - st.full >= CAR_WAIT):
@@ -1620,6 +1620,17 @@ static func update_movers(g: Dictionary, sim: Node2D, steps: int) -> Array:
 				ev.append(["flip", k])
 			st.a = move_toward(st.a, st.goal, SEESAW_RATE * steps)
 	return ev
+
+
+## True while a cable car is filled and about to leave, or on its way: the
+## score must wait for it, even though the water in it looks still.
+static func parts_busy(g: Dictionary) -> bool:
+	for k in g.movers.size():
+		if g.movers[k].has("car"):
+			var st: Dictionary = g.mstate[k]
+			if st.go >= 0.0 or st.full >= 0.0:
+				return true
+	return false
 
 
 ## Seconds the water must stay still before the score is taken. A sliding door
