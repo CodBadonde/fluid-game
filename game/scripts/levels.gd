@@ -17,6 +17,10 @@ const MARKER_R := 42.0
 const MARKER_NEED := 0.10 # share of the water that must pass through a ring
 
 const LEVELS_PER_WORLD := 10
+const TIP_ANGLE := 2.0 # how far a tipper bucket turns (radians, about 115 degrees)
+const TIP_TIME := 0.9 # seconds a tipper takes to tip
+const SEESAW_MAX := 0.35 # a seesaw's lean either way (radians, about 20 degrees)
+const SEESAW_RATE := 0.02 # how fast a seesaw swings (radians per sim step), slow so it never flings water
 
 # Each world swaps only its background tones (art rule). New mechanics per world:
 #   Spring: lines, walls, rings, pegs, no-draw zones
@@ -24,11 +28,14 @@ const LEVELS_PER_WORLD := 10
 #           key rings (send water through to open a locked door)
 #   Dunes: cups (fill to the line and the floor opens) and two start tanks
 #   Peaks: sliders (bars that glide back and forth) and wheels (spinning arms)
+#   Woods: tippers (buckets that tip over once filled) and seesaws (planks
+#           that lean towards the side with more water on it)
 const WORLDS := [
 	{"name": "Spring", "bg": Color("f3efe6"), "bg2": Color("e9e2d3")},
 	{"name": "Coast", "bg": Color("f5efe0"), "bg2": Color("f0e0bd")},
 	{"name": "Peaks", "bg": Color("eef0ea"), "bg2": Color("dce3d8")},
 	{"name": "Dunes", "bg": Color("f8ede4"), "bg2": Color("efd6c4")},
+	{"name": "Woods", "bg": Color("eff1e6"), "bg2": Color("dde6cf")},
 ]
 
 # Level fields:
@@ -52,6 +59,10 @@ const WORLDS := [
 #   movers [...]            moving parts, timed from the moment the gate opens:
 #       {slider: [a, b], move: Vector2, period: s}  a bar that glides to +move and back
 #       {wheel: centre, r, arms, speed (rad/s, + is clockwise), angle}  spinning arms
+#       {tipper: centre, w, h, need, dir (+1 tips right, -1 left)}  a bucket that
+#           tips over once it holds `need` of the water
+#       {seesaw: pivot, len (half length), tilt (-1 starts left end down, +1 right),
+#           max (lean, radians)}  a plank that leans to the side with more water
 #   solution [[pts]]        designer solution, used by the rules check
 const LIST := [
 	{
@@ -535,6 +546,140 @@ const LIST := [
 		"ink": 1300,
 		"solution": [[Vector2(144, 481), Vector2(377, 544)], [Vector2(12, 860), Vector2(330, 960)], [Vector2(708, 820), Vector2(379, 983)]],
 	},
+	# ---------------------------------------------------------------- World 5: Woods
+	# New: tippers (5-1), seesaws (5-4).
+	{
+		"id": "5-1", "name": "Tip the bucket",
+		"hint": "Fill the bucket to the line and it tips over",
+		"count": 1100,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(340, 1000, 372, 300),
+		"traps": [Rect2(8, 1060, 300, 240)],
+		"movers": [{"tipper": Vector2(430, 680), "w": 120, "h": 120, "need": 0.25, "dir": 1}],
+		"ink": 1000,
+		"guide": [[Vector2(12, 440), Vector2(340, 540)]],
+		"solution": [[Vector2(12, 440), Vector2(340, 540)]],
+	},
+	{
+		"id": "5-2", "name": "Splash ring",
+		"hint": "A tipping bucket throws its water to one side",
+		"count": 1150,
+		"tank": {"x": 420, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1000, 400, 300),
+		"traps": [Rect2(436, 1060, 276, 240)],
+		"markers": [Vector2(100, 800)],
+		"movers": [{"tipper": Vector2(280, 700), "w": 120, "h": 120, "need": 0.2, "dir": -1}],
+		"ink": 700,
+		"solution": [[Vector2(708, 450), Vector2(360, 560)]],
+	},
+	{
+		"id": "5-3", "name": "Bucket chain",
+		"hint": "One bucket tips into the next. Then catch the rest",
+		"count": 1200,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(300, 1000, 412, 300),
+		"traps": [Rect2(8, 1060, 270, 240)],
+		"movers": [
+			{"tipper": Vector2(230, 600), "w": 110, "h": 110, "need": 0.2, "dir": 1},
+			{"tipper": Vector2(420, 800), "w": 120, "h": 120, "need": 0.1, "dir": 1},
+		],
+		"ink": 700,
+		"solution": [[Vector2(12, 430), Vector2(160, 500)], [Vector2(12, 760), Vector2(300, 930)]],
+	},
+	{
+		"id": "5-4", "name": "Seesaw",
+		"hint": "The plank leans to the side the water lands on",
+		"count": 1150,
+		"tank": {"x": 420, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1000, 300, 300),
+		"traps": [Rect2(412, 1060, 300, 240)],
+		"movers": [{"seesaw": Vector2(360, 760), "len": 170, "tilt": 1}],
+		"ink": 900,
+		"guide": [[Vector2(708, 470), Vector2(260, 640)]],
+		"solution": [[Vector2(708, 470), Vector2(260, 640)]],
+	},
+	{
+		"id": "5-5", "name": "Tip the balance",
+		"hint": "Land the water on the high end",
+		"count": 1200,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(412, 1000, 300, 300),
+		"traps": [Rect2(8, 1060, 300, 240)],
+		"markers": [Vector2(610, 810)],
+		"movers": [{"seesaw": Vector2(400, 720), "len": 180, "tilt": -1}],
+		"ink": 560,
+		"solution": [[Vector2(12, 450), Vector2(330, 560), Vector2(380, 600)]],
+	},
+	{
+		"id": "5-6", "name": "Heavy side",
+		"hint": "Two taps, one plank. The heavier side wins",
+		"count": 1300,
+		"tank": {"x": 30, "w": 200, "floor": 330, "gate_w": 80},
+		"tank2": {"x": 490, "w": 200, "floor": 330, "gate_w": 80},
+		"goal": Rect2(412, 1000, 300, 300),
+		"traps": [Rect2(8, 1060, 300, 240)],
+		"movers": [{"seesaw": Vector2(360, 780), "len": 260, "tilt": -1}],
+		"ink": 650,
+		"solution": [[Vector2(12, 470), Vector2(440, 640)]],
+	},
+	{
+		"id": "5-7", "name": "Rain gauge",
+		"hint": "The bucket's splash can open a door",
+		"count": 1250,
+		"tank": {"x": 440, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1000, 340, 300),
+		"traps": [Rect2(380, 1060, 332, 240)],
+		"movers": [{"tipper": Vector2(420, 660), "w": 120, "h": 120, "need": 0.2, "dir": -1}],
+		"keys": [{"at": Vector2(200, 760), "door": [Vector2(8, 1000), Vector2(348, 1000)]}],
+		"ink": 700,
+		"solution": [[Vector2(708, 460), Vector2(520, 560)], [Vector2(600, 800), Vector2(300, 950)]],
+	},
+	{
+		"id": "5-8", "name": "Plank to bucket",
+		"hint": "Keep the plank leaning towards the bucket",
+		"count": 1300,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(330, 1000, 382, 300),
+		"traps": [Rect2(8, 1060, 300, 240)],
+		"movers": [
+			{"seesaw": Vector2(380, 720), "len": 170, "tilt": 1},
+			{"tipper": Vector2(520, 860), "w": 100, "h": 110, "need": 0.08, "dir": 1},
+		],
+		"ink": 660,
+		"solution": [[Vector2(12, 450), Vector2(350, 560), Vector2(470, 620)]],
+	},
+	{
+		"id": "5-9", "name": "Mill wheel",
+		"hint": "The bucket feeds the wheel",
+		"count": 1400,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(420, 1000, 292, 300),
+		"traps": [Rect2(8, 1060, 380, 240)],
+		"markers": [Vector2(640, 760)],
+		"movers": [
+			{"tipper": Vector2(330, 600), "w": 110, "h": 110, "need": 0.15, "dir": 1},
+			{"wheel": Vector2(500, 820), "r": 80, "arms": 3, "speed": 1.6},
+		],
+		"ink": 900,
+		"solution": [[Vector2(12, 440), Vector2(240, 520)], [Vector2(12, 800), Vector2(400, 975)]],
+	},
+	{
+		"id": "5-10", "name": "Old mill",
+		"hint": "A bucket, a plank, a key and a ring. The last pour of the woods",
+		"count": 1800,
+		"tank": {"x": 30, "w": 220, "floor": 340, "gate_w": 90},
+		"tank2": {"x": 470, "w": 220, "floor": 340, "gate_w": 90},
+		"goal": Rect2(200, 1020, 320, 280),
+		"traps": [Rect2(8, 1080, 170, 220), Rect2(542, 1080, 170, 220)],
+		"markers": [Vector2(400, 680)],
+		"keys": [{"at": Vector2(300, 770), "door": [Vector2(200, 1020), Vector2(520, 1020)]}],
+		"movers": [
+			{"tipper": Vector2(150, 630), "w": 110, "h": 110, "need": 0.06, "dir": 1},
+			{"seesaw": Vector2(520, 840), "len": 150, "tilt": -1},
+		],
+		"ink": 780,
+		"solution": [[Vector2(708, 500), Vector2(450, 640)], [Vector2(12, 830), Vector2(250, 960)]],
+	},
 ]
 
 
@@ -637,7 +782,6 @@ static func build(lv: Dictionary) -> Dictionary:
 	# Moving parts. Their clock (g.t, seconds) starts when the gate opens. You
 	# can't draw where they move, so a drawn line never cuts through one.
 	g.movers = lv.get("movers", [])
-	g.t = 0.0
 	for m in g.movers:
 		if m.has("slider"):
 			var a: Vector2 = m.slider[0]
@@ -645,8 +789,23 @@ static func build(lv: Dictionary) -> Dictionary:
 			var mv: Vector2 = m.move
 			var r := Rect2(a, Vector2.ZERO).expand(b).expand(a + mv).expand(b + mv)
 			g.nodraw.append(r.grow(WALL_R + 6.0))
-		else:
+		elif m.has("wheel"):
 			g.nodraw_circles.append([m.wheel, float(m.r) + WALL_R + 6.0])
+		elif m.has("tipper"):
+			# The part of a circle round the hinge that the bucket swings through.
+			var span := deg_to_rad(215.0)
+			var start := deg_to_rad(175.0) if float(m.get("dir", 1)) > 0.0 else deg_to_rad(150.0)
+			g.nodraw_circles.append([tipper_hinge(m), tipper_reach(m) + WALL_R + 6.0, start, span])
+		elif m.has("seesaw"):
+			# A fixed stand under the pivot, and a no-draw box round the plank's swing.
+			var p: Vector2 = m.seesaw
+			var ln := float(m.len)
+			walls.append([p, p + Vector2(-34, 70)])
+			walls.append([p, p + Vector2(34, 70)])
+			walls.append([p + Vector2(-34, 70), p + Vector2(34, 70)])
+			var dy := ln * sin(float(m.get("max", SEESAW_MAX)))
+			g.nodraw.append(Rect2(p.x - ln, p.y - dy, 2.0 * ln, 2.0 * dy + 70.0).grow(WALL_R + 6.0))
+	reset_movers(g)
 	g.ink = float(lv.get("ink", 1200))
 	g.stars = lv.get("stars", [50, 80, 95])
 	g.count = int(lv.get("count", 1500))
@@ -734,16 +893,115 @@ static func add_movers(g: Dictionary, base: Array) -> Array:
 static func mover_segments(g: Dictionary) -> Array:
 	var out := []
 	var t: float = g.t
-	for m in g.movers:
+	for k in g.movers.size():
+		var m: Dictionary = g.movers[k]
 		if m.has("slider"):
 			var off: Vector2 = m.move * (0.5 - 0.5 * cos(TAU * t / float(m.period)))
 			out.append([m.slider[0] + off, m.slider[1] + off])
-		else:
+		elif m.has("wheel"):
 			var n: int = m.get("arms", 2)
 			for i in n:
 				var a: float = m.get("angle", 0.0) + TAU * i / n + float(m.speed) * t
 				out.append([m.wheel, m.wheel + Vector2(cos(a), sin(a)) * float(m.r)])
+		elif m.has("tipper"):
+			var c := tipper_corners(m, mover_angle(g, k))
+			out.append([c[0], c[1]])
+			out.append([c[1], c[2]])
+			out.append([c[2], c[3]])
+		elif m.has("seesaw"):
+			var a := mover_angle(g, k)
+			var d := Vector2(cos(a), sin(a)) * float(m.len)
+			out.append([m.seesaw - d, m.seesaw + d])
 	return out
+
+
+## Fresh state for the moving parts (before a pour).
+static func reset_movers(g: Dictionary) -> void:
+	g.t = 0.0
+	g.mstate = []
+	for m in g.movers:
+		if m.has("tipper"):
+			g.mstate.append({"tip": -1.0})
+		elif m.has("seesaw"):
+			var a0 := float(m.get("tilt", -1)) * float(m.get("max", SEESAW_MAX))
+			g.mstate.append({"a": a0, "goal": a0})
+		else:
+			g.mstate.append({})
+
+
+## Current angle of a tipper or seesaw (radians, + is clockwise).
+static func mover_angle(g: Dictionary, k: int) -> float:
+	var m: Dictionary = g.movers[k]
+	var st: Dictionary = g.mstate[k]
+	if m.has("seesaw"):
+		return st.a
+	if st.tip < 0.0:
+		return 0.0
+	var u := clampf((g.t - st.tip) / TIP_TIME, 0.0, 1.0)
+	return float(m.get("dir", 1)) * TIP_ANGLE * u * u * (3.0 - 2.0 * u)
+
+
+## A tipper bucket's corners (top-left, bottom-left, bottom-right, top-right),
+## turned by angle round its hinge: the bottom corner on the side it tips to,
+## so it falls over like a knocked glass and gets out of the water's way.
+static func tipper_corners(m: Dictionary, angle: float) -> Array:
+	var c: Vector2 = m.tipper
+	var h := tipper_hinge(m)
+	var hw := float(m.w) * 0.5
+	var hh := float(m.h) * 0.5
+	var out := []
+	for v in [Vector2(-hw, -hh), Vector2(-hw, hh), Vector2(hw, hh), Vector2(hw, -hh)]:
+		out.append(h + (c + v - h).rotated(angle))
+	return out
+
+
+static func tipper_hinge(m: Dictionary) -> Vector2:
+	return m.tipper + Vector2(float(m.w) * 0.5 * signf(float(m.get("dir", 1))), float(m.h) * 0.5)
+
+
+## Distance from the hinge to the far corner.
+static func tipper_reach(m: Dictionary) -> float:
+	return Vector2(float(m.w), float(m.h)).length()
+
+
+static func tipper_rect(m: Dictionary) -> Rect2:
+	return Rect2(m.tipper - Vector2(float(m.w), float(m.h)) * 0.5, Vector2(float(m.w), float(m.h)))
+
+
+static func tipper_need(g: Dictionary, m: Dictionary) -> int:
+	return int(ceilf(float(m.get("need", 0.15)) * g.count))
+
+
+## Moves the parts that react to the water, for `steps` sim steps. A tipper
+## tips once it holds enough water; a seesaw leans towards the side with more
+## water on it. Returns [["tip" or "flip", index], ...] for sounds.
+static func update_movers(g: Dictionary, sim: Node2D, steps: int) -> Array:
+	var ev := []
+	if steps <= 0:
+		return ev
+	for k in g.movers.size():
+		var m: Dictionary = g.movers[k]
+		var st: Dictionary = g.mstate[k]
+		if m.has("tipper"):
+			if st.tip < 0.0 and sim.count_in_rect(tipper_rect(m)) >= tipper_need(g, m):
+				st.tip = g.t
+				ev.append(["tip", k])
+		elif m.has("seesaw"):
+			var p: Vector2 = m.seesaw
+			var ln := float(m.len)
+			var mx := float(m.get("max", SEESAW_MAX))
+			var h := 200.0 + ln * sin(mx) + 10.0
+			var left: int = sim.count_in_rect(Rect2(p.x - ln, p.y - 200.0, ln, h))
+			var right: int = sim.count_in_rect(Rect2(p.x, p.y - 200.0, ln, h))
+			var need := maxi(12, int(g.count * 0.01))
+			if right - left > need and st.goal < 0.0:
+				st.goal = mx
+				ev.append(["flip", k])
+			elif left - right > need and st.goal > 0.0:
+				st.goal = -mx
+				ev.append(["flip", k])
+			st.a = move_toward(st.a, st.goal, SEESAW_RATE * steps)
+	return ev
 
 
 ## Seconds the water must stay still before the score is taken. A sliding door
@@ -883,7 +1141,13 @@ static func blocked_point(g: Dictionary, p: Vector2) -> bool:
 			return true
 	for c in g.nodraw_circles:
 		if p.distance_to(c[0]) < float(c[1]) + LINE_R:
-			return true
+			if c.size() < 4:
+				return true
+			# A part circle: [centre, radius, start angle, span], clockwise.
+			var a := fposmod((p - c[0]).angle() - float(c[2]), TAU)
+			var pad := (LINE_R + WALL_R) / maxf(1.0, p.distance_to(c[0]))
+			if a <= float(c[3]) + pad or a >= TAU - pad or p.distance_to(c[0]) < 24.0:
+				return true
 	for tk in g.tanks:
 		if Geometry2D.is_point_in_polygon(p, tk.block):
 			return true

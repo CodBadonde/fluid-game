@@ -316,7 +316,7 @@ func reset_level(keep_lines := true) -> void:
 	marker_hit.clear()
 	marker_frac.clear()
 	marker_pop.clear()
-	g.t = 0.0
+	Levels.reset_movers(g)
 	key_frac.clear()
 	door_anim.clear()
 	for k in g.keys.size():
@@ -715,7 +715,16 @@ func _move_parts(delta: float) -> void:
 		shake = 0.0 if SaveData.reduce_motion else 0.15
 	if g.movers.is_empty() or sim == null or sim.paused:
 		return
-	g.t += sim.get_last_substeps() / 60.0
+	var n_steps: int = sim.get_last_substeps()
+	g.t += n_steps / 60.0
+	for ev in Levels.update_movers(g, sim, n_steps):
+		if ev[0] == "tip":
+			Sfx.play("clunk")
+			Sfx.play("chime", 7)
+			Sfx.buzz(25)
+			shake = 0.0 if SaveData.reduce_motion else 0.12
+		else:
+			Sfx.play("clunk")
 	var s := Levels.add_movers(g, seg_base)
 	sim.set_segments(s[0], s[1])
 

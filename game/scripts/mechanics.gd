@@ -36,7 +36,8 @@ static func draw_back(ci: CanvasItem, g: Dictionary, looking: bool, key_frac: Ar
 		ci.draw_circle(c, 20, Pal.INK, true, -1.0, true)
 		ci.draw_line(c + Vector2(-8, -8), c + Vector2(8, 8), Pal.WHITE, 5.0, true)
 		ci.draw_line(c + Vector2(8, -8), c + Vector2(-8, 8), Pal.WHITE, 5.0, true)
-	for m in g.movers:
+	for k in g.movers.size():
+		var m: Dictionary = g.movers[k]
 		if m.has("slider"):
 			# The track: where the bar's middle travels, with a dot at each end.
 			var mid: Vector2 = (m.slider[0] + m.slider[1]) * 0.5
@@ -45,6 +46,15 @@ static func draw_back(ci: CanvasItem, g: Dictionary, looking: bool, key_frac: Ar
 			ci.draw_circle(mid, 7, Pal.INK_SOFT, true, -1.0, true)
 			ci.draw_circle(mid + mv, 7, Pal.INK_SOFT, true, -1.0, true)
 			_ghost_bar(ci, m.slider[0] + mv, m.slider[1] + mv)
+		elif m.has("tipper"):
+			_draw_tipper_back(ci, g, m, k)
+		elif m.has("seesaw"):
+			# Ghost of the plank at its other lean, so players can see it rocks.
+			var mx := float(m.get("max", Levels.SEESAW_MAX))
+			var a := Levels.mover_angle(g, k)
+			var other := -mx if a > 0.0 else mx
+			var d := Vector2(cos(other), sin(other)) * float(m.len)
+			_ghost_bar(ci, m.seesaw - d, m.seesaw + d)
 		else:
 			var c: Vector2 = m.wheel
 			var r := float(m.r) + Levels.WALL_R + 6.0
@@ -52,8 +62,8 @@ static func draw_back(ci: CanvasItem, g: Dictionary, looking: bool, key_frac: Ar
 			ci.draw_arc(c, r, 0, TAU, 64, Color(Pal.INK, 0.4), 3.0, true)
 			# Arrow heads on the rim show which way it turns.
 			var dir := signf(float(m.speed))
-			for k in 3:
-				var a := TAU * k / 3.0 + 0.4
+			for j in 3:
+				var a := TAU * j / 3.0 + 0.4
 				var p := c + Vector2(cos(a), sin(a)) * r
 				var tng := Vector2(-sin(a), cos(a)) * dir
 				var nrm := Vector2(cos(a), sin(a))
@@ -109,10 +119,58 @@ static func draw_front(ci: CanvasItem, g: Dictionary, door_anim: Array, cup_anim
 		_door(ci, g.keys[k].door[0], g.keys[k].door[1], door_anim[k] if k < door_anim.size() else 0.0, true)
 	for s in Levels.mover_segments(g):
 		UI.draw_capsule(ci, s[0], s[1], Levels.WALL_R, Pal.INK)
-	for m in g.movers:
+	for k in g.movers.size():
+		var m: Dictionary = g.movers[k]
 		if m.has("wheel"):
 			ci.draw_circle(m.wheel, 15, Pal.INK, true, -1.0, true)
 			ci.draw_circle(m.wheel, 6, Pal.GOLD, true, -1.0, true)
+		elif m.has("seesaw"):
+			ci.draw_circle(m.seesaw, 13, Pal.INK, true, -1.0, true)
+			ci.draw_circle(m.seesaw, 5, Pal.GOLD, true, -1.0, true)
+		elif m.has("tipper"):
+			# The hinge it tips over on.
+			var hp := Levels.tipper_hinge(m)
+			ci.draw_circle(hp, 12, Pal.INK, true, -1.0, true)
+			ci.draw_circle(hp, 5, Pal.GOLD, true, -1.0, true)
+
+
+## A tipper bucket behind the water: glass, the area it swings through, its
+## fill line and a curved arrow showing which way it tips.
+static func _draw_tipper_back(ci: CanvasItem, g: Dictionary, m: Dictionary, k: int) -> void:
+	var zone: Array = []
+	for z in g.nodraw_circles:
+		if z.size() >= 4 and z[0] == Levels.tipper_hinge(m):
+			zone = z
+	if not zone.is_empty():
+		var h: Vector2 = zone[0]
+		var r: float = zone[1]
+		var pts := PackedVector2Array([h])
+		for i in 41:
+			var a: float = zone[2] + zone[3] * i / 40.0
+			pts.append(h + Vector2(cos(a), sin(a)) * r)
+		ci.draw_colored_polygon(pts, Color(Pal.INK, 0.05))
+		pts.append(h)
+		ci.draw_polyline(pts, Color(Pal.INK, 0.4), 3.0, true)
+		# Curved arrow along the swing, from the bucket's top towards where it lands.
+		var dir := float(m.get("dir", 1))
+		var a0 := -PI / 2 - dir * 0.75
+		var a1 := -PI / 2 + dir * 0.35
+		var rr := r - 18.0
+		ci.draw_arc(h, rr, minf(a0, a1), maxf(a0, a1), 16, Color(Pal.INK, 0.45), 5.0, true)
+		var tip := h + Vector2(cos(a1), sin(a1)) * rr
+		var tng := Vector2(-sin(a1), cos(a1)) * dir
+		var nrm := Vector2(cos(a1), sin(a1))
+		ci.draw_colored_polygon(PackedVector2Array([tip + tng * 14, tip - tng * 6 + nrm * 10, tip - tng * 6 - nrm * 10]), Color(Pal.INK, 0.45))
+	var ang := Levels.mover_angle(g, k)
+	ci.draw_colored_polygon(PackedVector2Array(Levels.tipper_corners(m, ang)), Pal.GLASS)
+	if ang != 0.0:
+		return
+	# The fill line: fill the bucket this far and it tips.
+	var rc := Levels.tipper_rect(m)
+	var inner := rc.size.x - 2.0 * Levels.WALL_R
+	var y := maxf(rc.position.y + 10.0, rc.end.y - Levels.WALL_R - Levels.tipper_need(g, m) * 30.0 / inner)
+	ci.draw_dashed_line(Vector2(rc.position.x + 8, y), Vector2(rc.end.x - 8, y), Pal.GOLD, 6.0, 14.0, true, true)
+	ci.draw_dashed_line(Vector2(rc.position.x + 8, y), Vector2(rc.end.x - 8, y), Color(Pal.INK, 0.5), 2.0, 14.0, true, true)
 
 
 ## A door: a wall with gold studs that slides back to its first end as t goes 0 to 1.

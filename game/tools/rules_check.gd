@@ -123,7 +123,7 @@ func _check(lv: Dictionary) -> int:
 static func run_level(g: Dictionary, lines: Array) -> Dictionary:
 	var sim := Levels.make_sim()
 	var n: int = g.count
-	g.t = 0.0
+	Levels.reset_movers(g)
 	for k in g.door_open.size():
 		g.door_open[k] = false
 	for k in g.cup_open.size():
@@ -156,6 +156,7 @@ static func run_level(g: Dictionary, lines: Array) -> Dictionary:
 			moving = true # push the new walls below
 		if moving:
 			g.t = f / 60.0
+			Levels.update_movers(g, sim, 1)
 			var s := Levels.add_movers(g, base)
 			sim.set_segments(s[0], s[1])
 			moving = not g.movers.is_empty()

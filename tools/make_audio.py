@@ -338,6 +338,7 @@ MUSIC = {
     "spring": dict(bpm=72, voice=lambda f: keys(f, 1.8, 0.9), vel=(0.22, 0.13), pad=0.05, drips=True, rest=0.3),
     "coast": dict(bpm=66, voice=lambda f: marimba(f, 1.4, 0.5), vel=(0.26, 0.16), pad=0.035, drips=False, rest=0.35),
     "dunes": dict(bpm=60, voice=lambda f: keys(f, 2.2, 1.1), vel=(0.2, 0.12), pad=0.06, drips=False, rest=0.45),
+    "woods": dict(bpm=76, voice=lambda f: marimba(f, 1.9, 0.8), vel=(0.22, 0.14), pad=0.05, drips=True, rest=0.3),
     "peaks": dict(bpm=84, voice=lambda f: pluck(f, 0.9, 0.25), vel=(0.24, 0.15), pad=0.03, drips=True, rest=0.4, bubbly=True),
 }
 

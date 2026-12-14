@@ -64,6 +64,9 @@ It must end with `ALL LEVELS PASS`.
   amount of water (about three-quarters full), so only set its x, width, floor and gate.
 - `tools/solve.gd` nudges a level's solution lines to find a better score:
   `godot --headless --path game -s res://tools/solve.gd -- 1-6 80`
+- `tools/sol.gd -- 5-1 5-2` plays the designer solution and the no-lines run for each
+  level; `tools/probe.gd -- <id> "x,y x,y"` swaps in up to 8 probe rings (fewer if the
+  level has key rings) to see where the water goes, for placing rings.
 - `tools/try.gd` scores candidate lines for one level; `tools/robust.gd` replays each
   solution with every point nudged a few pixels and flags levels whose score collapses
   ("FIDDLY"). Players never draw the exact line, so keep every level forgiving.
@@ -77,7 +80,7 @@ It must end with `ALL LEVELS PASS`.
 
 - 10 levels per world (`Levels.LEVELS_PER_WORLD`). Level ids are `<world>-<n>`. Each
   world swaps only its two background tones and its scene (`Scenery`, by world index:
-  meadow, coast, mountains, dunes) and has its own music.
+  meadow, coast, mountains, dunes; World 5 reuses meadow until it has its own) and has its own music.
 - **World 1 Spring:** lines, walls, gold rings, pegs, no-draw zones.
 - **World 2 Coast (free tier with World 1):** *traps* (striped open tanks with a cross
   badge: water that lands in them is lost) from 2-1, and *key rings* from 2-4 (a gold
@@ -97,6 +100,16 @@ It must end with `ALL LEVELS PASS`.
 - **World 4 Dunes:** *cups* from 4-1 (an open cup with a dashed gold fill line;
   fill it to the line and its floor slides open, along with its linked door if it
   has one) and *two start tanks* from 4-4 (they open together and share the water).
+- **World 5 Woods:** *tippers* from 5-1 (a bucket with a dashed gold fill line; fill it
+  to the line and it falls over on its hinge, the gold pin at the bottom corner, throwing
+  its water to that side and getting out of the way of the stream) and *seesaws* from
+  5-4 (a plank on a fixed stand that leans towards the side with more water over it,
+  so it tips towards wherever the water lands). Their swing is a no-draw area (a part
+  circle for tippers, a hatched box for seesaws). Their state lives in `g.mstate` and
+  is moved by `Levels.update_movers`, called once per sim step in both the game and
+  the tests, so a Retry plays out the same. Seesaws swing slowly (`SEESAW_RATE`) so
+  they never fling water. Water landing far from a seesaw flies over it: drop water
+  onto the plank from close above.
 - With sliding doors in a level, the score waits for the water to stay still for a
   whole cycle of the slowest slider (`Levels.calm_needed`), because a closed door
   can hold water back.
@@ -314,7 +327,7 @@ https://claude.ai/artifact/318HhgsQpSxhiCWbruJstv
   low bit rate).
 - Music belongs to each world and is the same for every player (Conor, 13 Dec 2026).
   Sound styles change only the effects. Spring uses the gentle keys track, Coast the
-  marimba track, Peaks the bubbly track and Dunes a slow keys track (`MUSIC` in `make_audio.py`; remake only
+  marimba track, Peaks the bubbly track, Dunes a slow keys track and Woods a brighter marimba track (`MUSIC` in `make_audio.py`; remake only
   some worlds with `python3 tools/make_audio.py music coast peaks dunes`). The paid
   upgrade screen (when built) lists the sound styles under "What's in the full game",
   and the Settings preview tap stays.
