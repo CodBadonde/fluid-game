@@ -231,14 +231,6 @@ Output goes to `game/bin/`. Commit the rebuilt libraries along with the source c
 - Level select (Conor chose "Grid now, map later", 14 Dec 2026): keep the level grid with
   world arrows for launch. A world map can come in a later update.
 
-### Every screen size (Conor, 14 Dec 2026)
-
-- Everything must look and work right on every screen size and shape, from short
-  phones to very tall ones and tablets, not just the phone it was tested on. Check new
-  levels and screens with `tools/screens.sh <out> <ids>` (720x1280, 720x1560, 720x1600
-  and a 900x1200 tablet shape) and look at every shot before publishing. Nothing may
-  stop at a hard edge that only shows on bigger screens (the title water once did).
-
 ### Phone screen rules (Conor's S25 Ultra playtest, 13 Dec 2026)
 
 - **Camera holes and rounded corners:** every screen places text and buttons inside
@@ -271,6 +263,8 @@ water stopped at a hard line on screens wider than a phone.
   short phone 720x1280, tall phone 720x1560 with `Pal.test_insets`, tablet 1080x1440,
   and landscape PC 1600x900 (`ui_shots.gd` with `--resolution`). Check that nothing is
   cut off, nothing stops at a hard edge, and nothing is lost in a corner.
+- New or changed levels: `tools/screens.sh <out> <ids>` renders them at 720x1280,
+  720x1560, 720x1600 and a 900x1200 tablet shape. Look at every shot before publishing.
 - Known gap: on a landscape PC the game shows the phone layout in the middle, with
   the background filling the sides. A proper landscape layout for Steam is planned
   for later.
