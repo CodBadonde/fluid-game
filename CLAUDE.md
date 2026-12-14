@@ -253,6 +253,28 @@ Output goes to `game/bin/`. Commit the rebuilt libraries along with the source c
   as an ink wall. Water must never stop against something the player can't see.
 
 
+### Every screen size (Conor's standing rule, 14 Dec 2026)
+
+"Everything optimised for all screen sizes." Learned from the title bug where the
+water stopped at a hard line on screens wider than a phone.
+
+- Never assume the screen is 720 wide or 1440 tall. Anything that fills, scrolls or
+  runs off the screen (backgrounds, water layers, lines, wipes) must reach
+  `left_x` / `right_x` / `top_y` / `bottom_y`, not fixed numbers. Off-screen
+  viewports and SubViewports must be sized from the visible area too.
+- Text and buttons stay inside the safe area. On wide screens (tablets, PC) HUD bars
+  and result labels stay in a centre column (`col_l` / `col_r` in game.gd) next to
+  the play area, rather than stretching to the far edges.
+- Lists and grids fit their content: the level grid goes from 3 columns to 4 columns
+  by 5 rows and shrinks tiles only as needed (up to 20 levels per world).
+- Before publishing a screen change, take screenshots at four sizes:
+  short phone 720x1280, tall phone 720x1560 with `Pal.test_insets`, tablet 1080x1440,
+  and landscape PC 1600x900 (`ui_shots.gd` with `--resolution`). Check that nothing is
+  cut off, nothing stops at a hard edge, and nothing is lost in a corner.
+- Known gap: on a landscape PC the game shows the phone layout in the middle, with
+  the background filling the sides. A proper landscape layout for Steam is planned
+  for later.
+
 ## Phone testing (Android APK)
 
 - Export with the "Android" preset (arm64 only, no Gradle build, package
