@@ -168,6 +168,9 @@ Output goes to `game/bin/`. Commit the rebuilt libraries along with the source c
   (`_celebrate`). Unfilled rings pulse before the pour. "Calm motion" turns off shake,
   wipes and tile pops.
 
+- Level select (Conor chose "Grid now, map later", 14 Dec 2026): keep the level grid with
+  world arrows for launch. A world map can come in a later update.
+
 ### Phone screen rules (Conor's S25 Ultra playtest, 13 Dec 2026)
 
 - **Camera holes and rounded corners:** every screen places text and buttons inside
