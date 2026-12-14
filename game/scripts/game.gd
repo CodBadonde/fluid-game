@@ -42,6 +42,11 @@ var safe_top := 0.0
 var safe_bottom := 1440.0
 var left_x := 0.0
 var right_x := 720.0
+## The column the HUD and result controls live in: the whole screen on phones,
+## capped on wide screens (tablets, PC) so bars and labels stay near the play area.
+const COL_MAX := 960.0
+var col_l := 0.0
+var col_r := 720.0
 
 # Drawing
 var lines: Array[PackedVector2Array] = []
@@ -139,6 +144,8 @@ func _layout() -> void:
 	right_x = 720.0 + ox
 	top_y = -oy
 	bottom_y = 1440.0 + oy
+	col_l = maxf(left_x, 360.0 - COL_MAX * 0.5)
+	col_r = minf(right_x, 360.0 + COL_MAX * 0.5)
 	# Keep text and buttons clear of the camera hole and rounded corners.
 	var ins := Pal.safe_insets(get_viewport())
 	safe_top = top_y + ins.x
@@ -256,29 +263,29 @@ func _build_ui() -> void:
 
 
 func _place_ui() -> void:
-	var w := right_x - left_x
+	var w := col_r - col_l
 	var pb: Control = ui.get_node("PauseBtn")
-	pb.position = Vector2(left_x + 16, safe_top + 14)
+	pb.position = Vector2(col_l + 16, safe_top + 14)
 	pb.size = Vector2(84, 84)
-	hint_label.position = Vector2(left_x + 112, safe_top + 8)
+	hint_label.position = Vector2(col_l + 112, safe_top + 8)
 	hint_label.size = Vector2(w - 112 - 170, 92)
 	title_label.position = hint_label.position
 	title_label.size = hint_label.size
-	pct_label.position = Vector2(right_x - 190, safe_top + 12)
+	pct_label.position = Vector2(col_r - 190, safe_top + 12)
 	pct_label.size = Vector2(170, 84)
-	ink_bar.position = Vector2(left_x + 24, safe_top + 104)
+	ink_bar.position = Vector2(col_l + 24, safe_top + 104)
 	ink_bar.size = Vector2(w - 48 - 150, 26)
-	hud_stars.position = Vector2(right_x - 164, safe_top + 92)
+	hud_stars.position = Vector2(col_r - 164, safe_top + 92)
 	hud_stars.size = Vector2(150, 50)
 	for b in [bar_look, bar_pour]:
-		b.position = Vector2(left_x + 16, safe_bottom - 116)
+		b.position = Vector2(col_l + 16, safe_bottom - 116)
 		b.size = Vector2(w - 32, 104)
-	stats_label.position = Vector2(left_x + 20, safe_top + 140)
-	banner.position = Vector2(left_x, 520)
+	stats_label.position = Vector2(col_l + 20, safe_top + 140)
+	banner.position = Vector2(col_l, 520)
 	banner.size = Vector2(w, 200)
 	_place_result()
 	pause_box.position = Vector2(left_x, top_y)
-	pause_box.size = Vector2(w, bottom_y - top_y)
+	pause_box.size = Vector2(right_x - left_x, bottom_y - top_y)
 
 
 func _icon_button(icon: String, cb: Callable) -> Button:
@@ -927,7 +934,7 @@ func _place_result() -> void:
 	r_best.position = Vector2(cx - 270, y + 318 * k)
 	r_best.size = Vector2(540, 50)
 	r_best.pivot_offset = r_best.size * 0.5
-	var bw := minf(w - 48, 660.0)
+	var bw := minf(col_r - col_l - 48, 660.0)
 	var bx := (w - bw) * 0.5
 	var by := safe_bottom - 112 - 16 - 84 - 14
 	r_retry.position = Vector2(bx, by)
@@ -941,10 +948,12 @@ func _place_result() -> void:
 	r_save.size = Vector2(bw * 0.5 - 7, 84)
 	if not r_save.visible:
 		r_levels.size.x = bw
-	star_pill.position = Vector2(w - 24 - 150, card_bottom + 22)
+	# Keep the star count and level name beside the picture, not at the far
+	# edges of a wide screen.
+	star_pill.position = Vector2(col_r - left_x - 24 - 150, card_bottom + 22)
 	star_pill.size = Vector2(150, 64)
 	# Which world and level this was, top left under the picture.
-	r_level.position = Vector2(24, card_bottom + 14)
+	r_level.position = Vector2(col_l - left_x + 24, card_bottom + 14)
 	r_level.size = Vector2(240, 80)
 
 
