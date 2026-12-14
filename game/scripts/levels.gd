@@ -16,9 +16,11 @@ const PEG_R := 10.0
 const MARKER_R := 42.0
 const MARKER_NEED := 0.10 # share of the water that must pass through a ring
 
-const LEVELS_PER_WORLD := 10
+const LEVELS_PER_WORLD := 20 # Conor, 14 Dec 2026: 6 worlds of 20 (120 levels)
 const TIP_ANGLE := 2.0 # how far a tipper bucket turns (radians, about 115 degrees)
 const TIP_TIME := 0.9 # seconds a tipper takes to tip
+const TIP_HOLD := 0.8 # seconds a refilling tipper stays tipped before it swings back
+const CASING_GAP := 16.0 # a wheel's casing sits this far outside its arm tips
 const GRAVITY := Vector2(0, 0.25) # FluidSim's gravity, px per step squared
 const WIND_RAMP := 0.004 # how fast the wind rises and falls (per sim step)
 const SEESAW_MAX := 0.35 # a seesaw's lean either way (radians, about 20 degrees)
@@ -825,18 +827,20 @@ static func get_level(i: int) -> Dictionary:
 
 ## Which world (0-based) a level belongs to.
 static func world_of(i: int) -> int:
-	return clampi(i / LEVELS_PER_WORLD, 0, WORLDS.size() - 1)
+	return clampi(int(String(LIST[i].id).get_slice("-", 0)) - 1, 0, WORLDS.size() - 1)
 
 
 static func world_count() -> int:
-	return ceili(LIST.size() / float(LEVELS_PER_WORLD))
+	return world_of(LIST.size() - 1) + 1
 
 
-## Indices of the levels in one world.
+## Indices of the levels in one world (from their ids, so worlds can grow to
+## LEVELS_PER_WORLD one at a time).
 static func levels_in_world(w: int) -> Array:
 	var out := []
-	for i in range(w * LEVELS_PER_WORLD, mini(LIST.size(), (w + 1) * LEVELS_PER_WORLD)):
-		out.append(i)
+	for i in LIST.size():
+		if world_of(i) == w:
+			out.append(i)
 	return out
 
 
@@ -924,6 +928,9 @@ static func build(lv: Dictionary) -> Dictionary:
 			g.nodraw.append(r.grow(WALL_R + 6.0))
 		elif m.has("wheel"):
 			g.nodraw_circles.append([m.wheel, float(m.r) + WALL_R + 6.0])
+			if m.get("casing", false):
+				for sgm in casing_segments(m):
+					walls.append(sgm)
 		elif m.has("tipper"):
 			# The part of a circle round the hinge that the bucket swings through.
 			var span := deg_to_rad(215.0)
@@ -1025,7 +1032,7 @@ static func add_movers(g: Dictionary, base: Array) -> Array:
 ## The moving parts' segments at time g.t.
 static func mover_segments(g: Dictionary) -> Array:
 	var out := []
-	var t: float = g.t
+	var t: float = 0.0 if g.get("frozen", false) else g.t # the skip test freezes parts
 	for k in g.movers.size():
 		var m: Dictionary = g.movers[k]
 		if m.has("slider"):
@@ -1045,6 +1052,26 @@ static func mover_segments(g: Dictionary) -> Array:
 			var a := mover_angle(g, k)
 			var d := Vector2(cos(a), sin(a)) * float(m.len)
 			out.append([m.seesaw - d, m.seesaw + d])
+	return out
+
+
+## A wheel's casing: a fixed curved wall round the lower part of the wheel, on
+## the side the arms scoop up, so water poured in is lifted out over the top and
+## a pool beside it can't leak past. It is a real wall, so lines join it.
+static func casing_segments(m: Dictionary) -> Array:
+	var c: Vector2 = m.wheel
+	var rr := float(m.r) + CASING_GAP
+	# Clockwise wheels scoop from right to left along the bottom and lift up the
+	# left side; anticlockwise ones the other way round.
+	var cw := float(m.speed) > 0.0
+	var a0 := deg_to_rad(10.0) if cw else deg_to_rad(-30.0)
+	var a1 := deg_to_rad(210.0) if cw else deg_to_rad(170.0)
+	var n := 10
+	var out := []
+	for i in n:
+		var p0 := c + Vector2.from_angle(lerpf(a0, a1, float(i) / n)) * rr
+		var p1 := c + Vector2.from_angle(lerpf(a0, a1, float(i + 1) / n)) * rr
+		out.append([p0, p1])
 	return out
 
 
@@ -1071,7 +1098,11 @@ static func mover_angle(g: Dictionary, k: int) -> float:
 		return st.a
 	if st.tip < 0.0:
 		return 0.0
-	var u := clampf((g.t - st.tip) / TIP_TIME, 0.0, 1.0)
+	var e: float = g.t - st.tip
+	var u := clampf(e / TIP_TIME, 0.0, 1.0)
+	if m.get("refill", false) and e > TIP_TIME + TIP_HOLD:
+		# A refilling bucket swings back upright after it has emptied.
+		u = 1.0 - clampf((e - TIP_TIME - TIP_HOLD) / TIP_TIME, 0.0, 1.0)
 	return float(m.get("dir", 1)) * TIP_ANGLE * u * u * (3.0 - 2.0 * u)
 
 
@@ -1130,7 +1161,7 @@ static func has_motion(g: Dictionary) -> bool:
 ## water on it. Returns [["tip" or "flip", index], ...] for sounds.
 static func update_movers(g: Dictionary, sim: Node2D, steps: int) -> Array:
 	var ev := []
-	if steps <= 0:
+	if steps <= 0 or g.get("frozen", false):
 		return ev
 	if not g.wind.is_empty():
 		# Wind blows while there's water in the start tanks, then dies down, so
@@ -1142,6 +1173,8 @@ static func update_movers(g: Dictionary, sim: Node2D, steps: int) -> Array:
 		var m: Dictionary = g.movers[k]
 		var st: Dictionary = g.mstate[k]
 		if m.has("tipper"):
+			if st.tip >= 0.0 and m.get("refill", false) and g.t - st.tip >= 2.0 * TIP_TIME + TIP_HOLD:
+				st.tip = -1.0 # upright again: ready to fill and tip once more
 			if st.tip < 0.0 and sim.count_in_rect(tipper_rect(m)) >= tipper_need(g, m):
 				st.tip = g.t
 				ev.append(["tip", k])

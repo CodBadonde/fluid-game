@@ -101,7 +101,7 @@ func place() -> void:
 
 func _process(delta: float) -> void:
 	t += delta
-	var nxt := SaveData.next_level() - world * Levels.LEVELS_PER_WORLD
+	var nxt: int = Levels.levels_in_world(world).find(SaveData.next_level())
 	if nxt >= 0 and nxt < tiles.size():
 		tiles[nxt].get_child(0).queue_redraw()
 

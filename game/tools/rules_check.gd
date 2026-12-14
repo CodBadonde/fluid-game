@@ -128,6 +128,11 @@ static func run_level(g: Dictionary, lines: Array) -> Dictionary:
 		g.door_open[k] = false
 	for k in g.cup_open.size():
 		g.cup_open[k] = false
+	if g.get("open_all", false): # skip test: doors start open
+		for k in g.door_open.size():
+			g.door_open[k] = true
+		for k in g.cup_open.size():
+			g.cup_open[k] = true
 	Levels.fill_tanks(sim, g)
 	var closed := Levels.segments(g, lines, false)
 	sim.set_segments(closed[0], closed[1])

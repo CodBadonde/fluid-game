@@ -36,7 +36,7 @@ func _initialize() -> void:
 		for i in 30: await process_frame
 		await _snap(out, "levels_w%d" % (w + 1))
 	for w in Levels.world_count():
-		app.show_level(w * Levels.LEVELS_PER_WORLD)
+		app.show_level(Levels.levels_in_world(w)[0])
 		for i in 40: await process_frame
 		await _snap(out, "first_w%d" % (w + 1))
 	quit()
