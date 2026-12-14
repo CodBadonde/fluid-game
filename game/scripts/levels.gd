@@ -20,6 +20,10 @@ const LEVELS_PER_WORLD := 20 # Conor, 14 Dec 2026: 6 worlds of 20 (120 levels)
 const TIP_ANGLE := 2.0 # how far a tipper bucket turns (radians, about 115 degrees)
 const TIP_TIME := 0.9 # seconds a tipper takes to tip
 const TIP_HOLD := 0.8 # seconds a refilling tipper stays tipped before it swings back
+const CAR_SPEED := 120.0 # how fast a cable car travels (px per second)
+const CAR_DUMP := 1.4 # seconds a cable car's floor stays open at the far end
+const CAR_WAIT := 6.0 # longest a filled cable car waits for more water
+const CAR_SETTLE := 0.8 # a filled car sets off once no water has arrived for this long
 const CASING_GAP := 16.0 # a wheel's casing sits this far outside its arm tips
 const GRAVITY := Vector2(0, 0.25) # FluidSim's gravity, px per step squared
 const WIND_RAMP := 0.004 # how fast the wind rises and falls (per sim step)
@@ -31,7 +35,7 @@ const SEESAW_RATE := 0.02 # how fast a seesaw swings (radians per sim step), slo
 #   Coast: traps (striped tanks that keep any water that falls in) and
 #           key rings (send water through to open a locked door)
 #   Dunes: cups (fill to the line and the floor opens) and two start tanks
-#   Peaks: sliders (bars that glide back and forth) and wheels (spinning arms)
+#   Peaks: sliders (bars that glide back and forth) and cable cars (buckets on a cable)
 #   Storm: wind that blows while the tanks pour (steady, then gusts that come
 #           and go, then wind that swings from side to side)
 #   Woods: tippers (buckets that tip over once filled) and seesaws (planks
@@ -68,6 +72,9 @@ const WORLDS := [
 #       {wheel: centre, r, arms, speed (rad/s, + is clockwise), angle}  spinning arms
 #       {tipper: centre, w, h, need, dir (+1 tips right, -1 left)}  a bucket that
 #           tips over once it holds `need` of the water
+#       {car: start centre, to: end centre, w, h, need}  a cable car: a bucket on
+#           a cable that sets off once it holds `need` of the water (default 0.15),
+#           opens its floor at the far end, then comes back for more
 #       {seesaw: pivot, len (half length), tilt (-1 starts left end down, +1 right),
 #           max (lean, radians)}  a plank that leans to the side with more water
 #   wind {x, mode, period}  wind while the tanks pour: x is the sideways push
@@ -518,19 +525,21 @@ const LIST := [
 		"solution": [[Vector2(365, 467), Vector2(201, 492)], [Vector2(397, 516), Vector2(628, 607)], [Vector2(12, 640), Vector2(356, 829)], [Vector2(712, 650), Vector2(390, 850)]],
 	},
 	# ---------------------------------------------------------------- World 3: Peaks
-	# New: sliders (3-1), wheels (3-4). Moving parts start when the gate opens and
-	# always move the same way, so a Retry plays out exactly the same.
+	# New: sliders (3-1: doors, trapdoors and pushers), cable cars (3-9). Sliders
+	# start when the gate opens and always move the same way; a cable car sets
+	# off once it's filled, so a Retry plays out exactly the same.
 	{
 		"id": "3-1", "name": "On the move",
-		"hint": "Moving parts start when the gate opens. Watch, then Retry",
+		"hint": "Moving parts start when the gate opens. The door slides open now and then",
 		"count": 1100,
 		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
-		"goal": Rect2(420, 1000, 292, 300),
+		"goal": Rect2(440, 1000, 272, 300),
+		"walls": [[Vector2(420, 400), Vector2(420, 720)], [Vector2(420, 840), Vector2(420, 1300)]],
 		"traps": [Rect2(8, 1060, 260, 240)],
-		"movers": [{"slider": [Vector2(440, 880), Vector2(560, 880)], "move": Vector2(140, 0), "period": 4.0}],
-		"ink": 1300,
-		"guide": [[Vector2(40, 440), Vector2(420, 760)]],
-		"solution": [[Vector2(30, 408), Vector2(415, 808)]],
+		"movers": [{"slider": [Vector2(420, 700), Vector2(420, 860)], "move": Vector2(0, -150), "period": 4.0}],
+		"ink": 1000,
+		"guide": [[Vector2(40, 440), Vector2(400, 820)]],
+		"solution": [[Vector2(40, 440), Vector2(400, 820)]],
 	},
 	{
 		"id": "3-2", "name": "Sliding door",
@@ -560,94 +569,220 @@ const LIST := [
 		"solution": [[Vector2(12, 450), Vector2(270, 489)]],
 	},
 	{
-		"id": "3-4", "name": "Water wheel",
-		"hint": "Wheels fling the water the way they spin",
+		"id": "3-4", "name": "Door and ring",
+		"hint": "The ring is behind the door. Wait for it to open",
 		"count": 1150,
-		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
-		"goal": Rect2(420, 1000, 292, 300),
-		"traps": [Rect2(8, 1060, 300, 240)],
-		"movers": [{"wheel": Vector2(260, 640), "r": 95, "arms": 4, "speed": 1.4}],
-		"ink": 900,
-		"solution": [[Vector2(40, 440), Vector2(220, 520)], [Vector2(330, 820), Vector2(560, 940)]],
-	},
-	{
-		"id": "3-5", "name": "Wrong way",
-		"hint": "This wheel throws the water the wrong way. Go around it",
-		"count": 1150,
-		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
-		"goal": Rect2(420, 1000, 292, 300),
-		"traps": [Rect2(8, 1060, 300, 240)],
-		"movers": [{"wheel": Vector2(200, 650), "r": 90, "arms": 3, "speed": -1.5}],
-		"ink": 550,
-		"solution": [[Vector2(40, 440), Vector2(420, 560)]],
-	},
-	{
-		"id": "3-6", "name": "Wheel pair",
-		"hint": "Two wheels throw the water apart. Bring it back",
-		"count": 1300,
-		"tank": {"x": 240, "w": 240, "floor": 330, "gate_w": 90},
-		"goal": Rect2(240, 1050, 240, 250),
-		"traps": [Rect2(8, 1080, 210, 220), Rect2(502, 1080, 210, 220)],
-		"markers": [Vector2(70, 760), Vector2(650, 760)],
-		"movers": [
-			{"wheel": Vector2(272, 600), "r": 85, "arms": 3, "speed": -1.5},
-			{"wheel": Vector2(448, 600), "r": 85, "arms": 3, "speed": 1.5, "angle": 1.0},
-		],
+		"tank": {"x": 440, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1040, 300, 260),
+		"walls": [[Vector2(330, 420), Vector2(330, 640)], [Vector2(330, 760), Vector2(330, 1300)]],
+		"traps": [Rect2(360, 1060, 352, 240)],
+		"markers": [Vector2(200, 820)],
+		"movers": [{"slider": [Vector2(330, 620), Vector2(330, 780)], "move": Vector2(0, -150), "period": 4.0}],
 		"ink": 1000,
-		"solution": [[Vector2(12, 820), Vector2(320, 1010)], [Vector2(712, 820), Vector2(400, 1010)]],
+		"solution": [[Vector2(708, 470), Vector2(350, 750)]],
 	},
 	{
-		"id": "3-7", "name": "Wheel and key",
-		"hint": "The wheel throws water through the key. Then bring it home",
-		"count": 1250,
-		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
-		"goal": Rect2(8, 1000, 280, 300),
-		"traps": [Rect2(330, 1060, 382, 240)],
-		"keys": [{"at": Vector2(440, 640), "door": [Vector2(8, 1000), Vector2(288, 1000)]}],
-		"movers": [{"wheel": Vector2(200, 620), "r": 90, "arms": 4, "speed": 1.6}],
-		"ink": 650,
+		"id": "3-5", "name": "Pusher",
+		"hint": "The pusher sweeps the shelf. Catch what it shoves off the end",
+		"count": 1100,
+		"tank": {"x": 300, "w": 240, "floor": 500, "gate_w": 90},
+		"goal": Rect2(8, 1000, 300, 300),
+		"walls": [[Vector2(100, 750), Vector2(640, 640)], [Vector2(100, 540), Vector2(100, 750)]],
+		"traps": [Rect2(420, 1060, 292, 240)],
+		"movers": [{"slider": [Vector2(110, 600), Vector2(110, 738)], "move": Vector2(460, -94), "period": 4.0}],
+		"ink": 700,
 		"solution": [[Vector2(712, 760), Vector2(300, 960)]],
 	},
 	{
-		"id": "3-8", "name": "Pusher",
-		"hint": "The pusher shoves water to the right. Don't let it fall in the trap",
-		"count": 1250,
-		"tank": {"x": 440, "w": 240, "floor": 330, "gate_w": 90},
-		"goal": Rect2(8, 1000, 300, 300),
-		"walls": [[Vector2(100, 690), Vector2(620, 720)]],
-		"traps": [Rect2(420, 1060, 292, 240)],
-		"movers": [{"slider": [Vector2(130, 630), Vector2(130, 682)], "move": Vector2(420, 15), "period": 9.0}],
-		"ink": 600,
-		"solution": [[Vector2(712, 780), Vector2(320, 960)]],
+		"id": "3-6", "name": "Trapdoor",
+		"hint": "A door in the floor slides open now and then. Pool the water over it",
+		"count": 1100,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(140, 1000, 300, 300),
+		"walls": [[Vector2(0, 790), Vector2(226, 830)], [Vector2(306, 830), Vector2(720, 760)]],
+		"traps": [Rect2(70, 610, 220, 100)],
+		"movers": [{"slider": [Vector2(220, 830), Vector2(312, 830)], "move": Vector2(-110, 0), "period": 3.0}],
+		"ink": 700,
+		"solution": [[Vector2(12, 520), Vector2(400, 600)]],
 	},
 	{
-		"id": "3-9", "name": "Mill race",
-		"hint": "Wheel, door, ring. Plan the whole run",
-		"count": 1400,
-		"tank": {"x": 440, "w": 240, "floor": 330, "gate_w": 90},
-		"goal": Rect2(420, 1000, 292, 300),
-		"walls": [[Vector2(80, 760), Vector2(470, 860)]],
-		"traps": [Rect2(8, 1060, 260, 240)],
-		"markers": [Vector2(85, 665)],
-		"movers": [
-			{"wheel": Vector2(560, 600), "r": 90, "arms": 3, "speed": -1.5},
-			{"slider": [Vector2(476, 760), Vector2(476, 868)], "move": Vector2(0, -150), "period": 5.0},
-		],
-		"ink": 600,
-		"solution": [[Vector2(436, 592), Vector2(211, 620)], [Vector2(19, 613), Vector2(149, 773)]],
+		"id": "3-7", "name": "Sweep and catch",
+		"hint": "The pusher sweeps water off the shelf, through the ring",
+		"count": 1150,
+		"tank": {"x": 200, "w": 240, "floor": 500, "gate_w": 90},
+		"goal": Rect2(412, 1000, 300, 300),
+		"walls": [[Vector2(620, 750), Vector2(80, 640)], [Vector2(620, 540), Vector2(620, 750)]],
+		"traps": [Rect2(8, 1060, 300, 240)],
+		"markers": [Vector2(60, 800)],
+		"movers": [{"slider": [Vector2(610, 600), Vector2(610, 738)], "move": Vector2(-460, -94), "period": 4.0}],
+		"ink": 800,
+		"solution": [[Vector2(12, 880), Vector2(480, 980)]],
 	},
 	{
-		"id": "3-10", "name": "Summit",
-		"hint": "Everything at once. Take your time",
-		"count": 1800,
-		"tank": {"x": 190, "w": 340, "floor": 360, "gate_w": 110},
-		"goal": Rect2(200, 990, 320, 310),
-		"traps": [Rect2(8, 1080, 170, 220), Rect2(542, 1080, 170, 220)],
-		"markers": [Vector2(190, 680), Vector2(530, 680)],
-		"keys": [{"at": Vector2(360, 910), "door": [Vector2(200, 990), Vector2(520, 990)]}],
-		"movers": [{"wheel": Vector2(360, 600), "r": 80, "arms": 2, "speed": 1.2}],
+		"id": "3-8", "name": "Wide door",
+		"hint": "A breather. A big door and plenty of ink",
+		"count": 1100,
+		"tank": {"x": 440, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1000, 280, 300),
+		"walls": [[Vector2(300, 400), Vector2(300, 640)], [Vector2(300, 860), Vector2(300, 1300)]],
+		"traps": [Rect2(330, 1060, 382, 240)],
+		"movers": [{"slider": [Vector2(300, 620), Vector2(300, 880)], "move": Vector2(0, -240), "period": 3.0}],
+		"ink": 1100,
+		"solution": [[Vector2(708, 440), Vector2(320, 840)]],
+	},
+	{
+		"id": "3-9", "name": "Cable car",
+		"hint": "Fill the cable car to its line and it carries the water across",
+		"count": 700,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(470, 1000, 242, 300),
+		"walls": [[Vector2(450, 250), Vector2(450, 600)], [Vector2(450, 600), Vector2(712, 600)], [Vector2(450, 772), Vector2(450, 1300)]],
+		"traps": [Rect2(8, 1060, 420, 240)],
+		"movers": [{"car": Vector2(330, 680), "to": Vector2(590, 680), "w": 200, "h": 160, "need": 0.5}],
+		"ink": 900,
+		"guide": [[Vector2(16, 428), Vector2(262, 552)]],
+		"solution": [[Vector2(16, 428), Vector2(262, 552)]],
+	},
+	{
+		"id": "3-10", "name": "Downhill",
+		"hint": "This cable runs downhill. The ring is under its far end",
+		"count": 750,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(480, 1080, 232, 220),
+		"walls": [[Vector2(450, 250), Vector2(450, 600)], [Vector2(450, 600), Vector2(720, 600)]],
+		"traps": [Rect2(8, 1080, 440, 220)],
+		"markers": [Vector2(600, 1030)],
+		"movers": [{"car": Vector2(330, 680), "to": Vector2(590, 880), "w": 200, "h": 160, "need": 0.5}],
+		"ink": 900,
+		"solution": [[Vector2(40, 450), Vector2(220, 550)]],
+	},
+	{
+		"id": "3-11", "name": "Cable key",
+		"hint": "The car drops its water through the key. Catch it after",
+		"count": 750,
+		"tank": {"x": 440, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(300, 1060, 250, 240),
+		"walls": [[Vector2(270, 250), Vector2(270, 600)], [Vector2(0, 600), Vector2(270, 600)], [Vector2(270, 752), Vector2(270, 900)]],
+		"traps": [Rect2(8, 1060, 270, 240), Rect2(570, 1060, 142, 240)],
+		"keys": [{"at": Vector2(130, 880), "door": [Vector2(300, 1060), Vector2(550, 1060)]}],
+		"movers": [{"car": Vector2(390, 670), "to": Vector2(130, 670), "w": 200, "h": 140, "need": 0.5}],
+		"ink": 1200,
+		"solution": [[Vector2(708, 450), Vector2(517, 574)], [Vector2(12, 940), Vector2(340, 1060)]],
+	},
+	{
+		"id": "3-12", "name": "Car and trapdoor",
+		"hint": "The car drops the water onto a trapdoor. Wait for it",
+		"count": 700,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(480, 1080, 232, 220),
+		"walls": [[Vector2(450, 250), Vector2(450, 600)], [Vector2(450, 600), Vector2(712, 600)], [Vector2(450, 772), Vector2(450, 1300)], [Vector2(470, 880), Vector2(560, 920)], [Vector2(652, 920), Vector2(712, 890)]],
+		"movers": [{"car": Vector2(330, 680), "to": Vector2(590, 680), "w": 200, "h": 160, "need": 0.5}, {"slider": [Vector2(552, 920), Vector2(660, 920)], "move": Vector2(110, 0), "period": 3.0}],
+		"traps": [Rect2(8, 1080, 420, 220)],
+		"ink": 900,
+		"solution": [[Vector2(16, 428), Vector2(262, 552)]],
+	},
+	{
+		"id": "3-13", "name": "Ring ride",
+		"hint": "Water riding in the car counts for the ring",
+		"count": 700,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(480, 1060, 232, 240),
+		"walls": [[Vector2(450, 250), Vector2(450, 600)], [Vector2(450, 600), Vector2(712, 600)], [Vector2(450, 772), Vector2(450, 1300)]],
+		"movers": [{"car": Vector2(330, 680), "to": Vector2(590, 680), "w": 200, "h": 160, "need": 0.5}],
+		"traps": [Rect2(8, 1060, 420, 240)],
+		"markers": [Vector2(470, 690)],
+		"ink": 900,
+		"solution": [[Vector2(16, 428), Vector2(262, 552)]],
+	},
+	{
+		"id": "3-14", "name": "Scatter drop",
+		"hint": "The car drops onto pegs. Funnel the water home",
+		"count": 700,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(540, 1080, 172, 220),
+		"walls": [[Vector2(450, 250), Vector2(450, 600)], [Vector2(450, 600), Vector2(712, 600)], [Vector2(450, 772), Vector2(450, 1300)]],
+		"movers": [{"car": Vector2(330, 680), "to": Vector2(590, 680), "w": 200, "h": 160, "need": 0.5}],
+		"traps": [Rect2(8, 1080, 420, 220)],
+		"pegs": [Vector2(540, 840), Vector2(620, 840), Vector2(500, 900), Vector2(580, 900), Vector2(660, 900)],
 		"ink": 1000,
-		"solution": [[Vector2(12, 648), Vector2(330, 880)], [Vector2(712, 680), Vector2(433, 865)]],
+		"solution": [[Vector2(16, 428), Vector2(262, 552)], [Vector2(470, 960), Vector2(580, 1040)]],
+	},
+	{
+		"id": "3-15", "name": "Far side",
+		"hint": "Over and back. Mind the trap above the goal",
+		"count": 700,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1080, 220, 220),
+		"walls": [[Vector2(450, 250), Vector2(450, 600)], [Vector2(450, 600), Vector2(712, 600)], [Vector2(450, 772), Vector2(450, 900)]],
+		"movers": [{"car": Vector2(330, 680), "to": Vector2(590, 680), "w": 200, "h": 160, "need": 0.5}],
+		"traps": [Rect2(250, 1080, 462, 220), Rect2(30, 820, 180, 80)],
+		"ink": 1300,
+		"solution": [[Vector2(16, 428), Vector2(262, 552)], [Vector2(712, 950), Vector2(160, 1060)]],
+	},
+	{
+		"id": "3-16", "name": "Easy ride",
+		"hint": "A breather. Fill it up and enjoy the ride",
+		"count": 700,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(470, 1000, 242, 300),
+		"walls": [[Vector2(450, 250), Vector2(450, 600)], [Vector2(450, 600), Vector2(712, 600)], [Vector2(450, 772), Vector2(450, 1300)]],
+		"movers": [{"car": Vector2(330, 680), "to": Vector2(590, 680), "w": 200, "h": 160, "need": 0.5}],
+		"ink": 1200,
+		"solution": [[Vector2(16, 428), Vector2(262, 552)]],
+	},
+	{
+		"id": "3-17", "name": "Key ride",
+		"hint": "The ring rides along. The key waits under the far end",
+		"count": 700,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(480, 1080, 232, 220),
+		"walls": [[Vector2(450, 250), Vector2(450, 600)], [Vector2(450, 600), Vector2(712, 600)], [Vector2(450, 772), Vector2(450, 1300)]],
+		"movers": [{"car": Vector2(330, 680), "to": Vector2(590, 680), "w": 200, "h": 160, "need": 0.5}],
+		"traps": [Rect2(8, 1080, 420, 220)],
+		"markers": [Vector2(470, 690)],
+		"keys": [{"at": Vector2(590, 900), "door": [Vector2(480, 1080), Vector2(712, 1080)]}],
+		"ink": 900,
+		"solution": [[Vector2(16, 428), Vector2(262, 552)]],
+	},
+	{
+		"id": "3-18", "name": "Trapdoor ring",
+		"hint": "Car, trapdoor, ring. One after another",
+		"count": 700,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(480, 1100, 232, 200),
+		"walls": [[Vector2(450, 250), Vector2(450, 600)], [Vector2(450, 600), Vector2(712, 600)], [Vector2(450, 772), Vector2(450, 1300)], [Vector2(470, 880), Vector2(560, 920)], [Vector2(652, 920), Vector2(712, 890)]],
+		"movers": [{"car": Vector2(330, 680), "to": Vector2(590, 680), "w": 200, "h": 160, "need": 0.5}, {"slider": [Vector2(552, 920), Vector2(660, 920)], "move": Vector2(110, 0), "period": 3.0}],
+		"traps": [Rect2(8, 1100, 420, 200)],
+		"markers": [Vector2(606, 1020)],
+		"ink": 900,
+		"solution": [[Vector2(16, 428), Vector2(262, 552)]],
+	},
+	{
+		"id": "3-19", "name": "Long way round",
+		"hint": "Across, down through the key, and all the way back",
+		"count": 700,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1100, 220, 200),
+		"walls": [[Vector2(450, 250), Vector2(450, 600)], [Vector2(450, 600), Vector2(712, 600)], [Vector2(450, 772), Vector2(450, 900)]],
+		"movers": [{"car": Vector2(330, 680), "to": Vector2(590, 680), "w": 200, "h": 160, "need": 0.5}],
+		"traps": [Rect2(250, 1100, 462, 200), Rect2(30, 840, 180, 80)],
+		"keys": [{"at": Vector2(590, 880), "door": [Vector2(8, 1100), Vector2(228, 1100)]}],
+		"ink": 1300,
+		"solution": [[Vector2(16, 428), Vector2(262, 552)], [Vector2(712, 960), Vector2(160, 1080)]],
+	},
+	{
+		"id": "3-20", "name": "Summit",
+		"hint": "Everything at once: car, trapdoor, ring and key. Take your time",
+		"count": 820,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1100, 220, 200),
+		"walls": [[Vector2(450, 250), Vector2(450, 600)], [Vector2(450, 600), Vector2(712, 600)], [Vector2(450, 772), Vector2(450, 880)], [Vector2(470, 860), Vector2(560, 900)], [Vector2(652, 900), Vector2(712, 870)]],
+		"movers": [{"car": Vector2(330, 680), "to": Vector2(590, 680), "w": 200, "h": 160, "need": 0.5}, {"slider": [Vector2(552, 900), Vector2(660, 900)], "move": Vector2(110, 0), "period": 3.0}],
+		"traps": [Rect2(250, 1100, 462, 200), Rect2(30, 840, 180, 80)],
+		"markers": [Vector2(470, 690)],
+		"keys": [{"at": Vector2(606, 990), "door": [Vector2(8, 1100), Vector2(228, 1100)]}],
+		"ink": 1300,
+		"solution": [[Vector2(16, 428), Vector2(262, 552)], [Vector2(712, 1050), Vector2(160, 1090)]],
 	},
 	# ---------------------------------------------------------------- World 4: Dunes
 	# New: cups (4-1), two start tanks (4-4).
@@ -1153,6 +1288,10 @@ static func build(lv: Dictionary) -> Dictionary:
 			var span := deg_to_rad(215.0)
 			var start := deg_to_rad(175.0) if float(m.get("dir", 1)) > 0.0 else deg_to_rad(150.0)
 			g.nodraw_circles.append([tipper_hinge(m), tipper_reach(m) + WALL_R + 6.0, start, span])
+		elif m.has("car"):
+			# You can't draw anywhere the car travels.
+			var r0 := car_rect(m, m.car)
+			g.nodraw.append(r0.merge(car_rect(m, m.to)).grow(WALL_R + 6.0))
 		elif m.has("seesaw"):
 			# A fixed stand under the pivot, and a no-draw box round the plank's swing.
 			var p: Vector2 = m.seesaw
@@ -1269,7 +1408,57 @@ static func mover_segments(g: Dictionary) -> Array:
 			var a := mover_angle(g, k)
 			var d := Vector2(cos(a), sin(a)) * float(m.len)
 			out.append([m.seesaw - d, m.seesaw + d])
+		elif m.has("car"):
+			var rc := car_rect(m, car_pos(g, k))
+			var bl := Vector2(rc.position.x, rc.end.y)
+			out.append([rc.position, bl])
+			out.append([rc.end, Vector2(rc.end.x, rc.position.y)])
+			if not car_open(g, k):
+				out.append([bl, rc.end])
 	return out
+
+
+## A cable car's bucket at centre c.
+static func car_rect(m: Dictionary, c: Vector2) -> Rect2:
+	return Rect2(c - Vector2(float(m.w), float(m.h)) * 0.5, Vector2(float(m.w), float(m.h)))
+
+
+## Seconds a cable car takes to travel one way.
+static func car_trip(m: Dictionary) -> float:
+	return Vector2(m.car).distance_to(m.to) / CAR_SPEED
+
+
+## Where a cable car's bucket is now: waiting at the start, travelling out,
+## emptying at the far end, or travelling back.
+static func car_pos(g: Dictionary, k: int) -> Vector2:
+	var m: Dictionary = g.movers[k]
+	var st: Dictionary = g.mstate[k]
+	if st.go < 0.0:
+		return m.car
+	var e: float = g.t - st.go
+	var tt := car_trip(m)
+	var u := 0.0
+	if e < tt:
+		u = e / tt
+	elif e < tt + CAR_DUMP:
+		u = 1.0
+	else:
+		u = 1.0 - clampf((e - tt - CAR_DUMP) / tt, 0.0, 1.0)
+	return Vector2(m.car).lerp(m.to, u * u * (3.0 - 2.0 * u))
+
+
+## True while a cable car's floor is open at the far end.
+static func car_open(g: Dictionary, k: int) -> bool:
+	var st: Dictionary = g.mstate[k]
+	if st.go < 0.0:
+		return false
+	var e: float = g.t - st.go
+	var tt := car_trip(g.movers[k])
+	return e >= tt and e < tt + CAR_DUMP
+
+
+static func car_need(g: Dictionary, m: Dictionary) -> int:
+	return maxi(8, int(g.count * float(m.get("need", 0.15))))
 
 
 ## A wheel's casing: a fixed curved wall round the lower part of the wheel, on
@@ -1300,6 +1489,8 @@ static func reset_movers(g: Dictionary) -> void:
 	for m in g.movers:
 		if m.has("tipper"):
 			g.mstate.append({"tip": -1.0})
+		elif m.has("car"):
+			g.mstate.append({"go": -1.0, "full": -1.0, "since": 0.0, "n": 0})
 		elif m.has("seesaw"):
 			var a0 := float(m.get("tilt", -1)) * float(m.get("max", SEESAW_MAX))
 			g.mstate.append({"a": a0, "goal": a0})
@@ -1395,6 +1586,24 @@ static func update_movers(g: Dictionary, sim: Node2D, steps: int) -> Array:
 			if st.tip < 0.0 and sim.count_in_rect(tipper_rect(m)) >= tipper_need(g, m):
 				st.tip = g.t
 				ev.append(["tip", k])
+		elif m.has("car"):
+			if st.go >= 0.0 and g.t - st.go >= 2.0 * car_trip(m) + CAR_DUMP:
+				st.go = -1.0 # back at the start: ready to fill again
+			# Once filled to its line it waits until no more water is arriving
+			# (or CAR_WAIT at most), then sets off.
+			if st.go < 0.0:
+				var n: int = sim.count_in_rect(car_rect(m, m.car))
+				if st.full < 0.0 and n >= car_need(g, m):
+					st.full = g.t
+					st.since = g.t
+					st.n = n
+				elif st.full >= 0.0 and n > st.n:
+					st.since = g.t
+					st.n = n
+				if st.full >= 0.0 and (g.t - st.since >= CAR_SETTLE or g.t - st.full >= CAR_WAIT):
+					st.go = g.t
+					st.full = -1.0
+					ev.append(["tip", k])
 		elif m.has("seesaw"):
 			var p: Vector2 = m.seesaw
 			var ln := float(m.len)

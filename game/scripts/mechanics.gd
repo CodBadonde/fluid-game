@@ -50,6 +50,8 @@ static func draw_back(ci: CanvasItem, g: Dictionary, looking: bool, key_frac: Ar
 			_ghost_bar(ci, m.slider[0] + mv, m.slider[1] + mv)
 		elif m.has("tipper"):
 			_draw_tipper_back(ci, g, m, k)
+		elif m.has("car"):
+			_draw_car_back(ci, g, m, k)
 		elif m.has("seesaw"):
 			# Ghost of the plank at its other lean, so players can see it rocks.
 			var mx := float(m.get("max", Levels.SEESAW_MAX))
@@ -173,6 +175,35 @@ static func draw_front(ci: CanvasItem, g: Dictionary, door_anim: Array, cup_anim
 			var hp := Levels.tipper_hinge(m)
 			ci.draw_circle(hp, 12, Pal.INK, true, -1.0, true)
 			ci.draw_circle(hp, 5, Pal.GOLD, true, -1.0, true)
+
+
+## A cable car behind the water: the cable with a wheel at each end, the hangers,
+## the bucket's glass, its fill line while it waits, and a ghost at the far end.
+static func _draw_car_back(ci: CanvasItem, g: Dictionary, m: Dictionary, k: int) -> void:
+	var up := Vector2(0, float(m.h) * 0.5 + 46.0)
+	var a: Vector2 = Vector2(m.car) - up
+	var b: Vector2 = Vector2(m.to) - up
+	ci.draw_line(a, b, Pal.INK_SOFT, 4.0, true)
+	for p in [a, b]:
+		ci.draw_circle(p, 11, Pal.INK_SOFT, true, -1.0, true)
+		ci.draw_circle(p, 4, Pal.GOLD, true, -1.0, true)
+	var far := Levels.car_rect(m, m.to)
+	ci.draw_rect(far, Color(Pal.INK, 0.04))
+	ci.draw_rect(far, Color(Pal.INK, 0.3), false, 3.0, true)
+	var c := Levels.car_pos(g, k)
+	var rc := Levels.car_rect(m, c)
+	var hook := c - up + Vector2(0, 8)
+	ci.draw_line(hook, rc.position, Pal.INK, 4.0, true)
+	ci.draw_line(hook, Vector2(rc.end.x, rc.position.y), Pal.INK, 4.0, true)
+	ci.draw_circle(hook, 9, Pal.INK, true, -1.0, true)
+	ci.draw_rect(rc, Pal.GLASS)
+	if g.mstate[k].go >= 0.0:
+		return
+	# The fill line: fill the bucket this far and it sets off.
+	var inner := rc.size.x - 2.0 * Levels.WALL_R
+	var y := maxf(rc.position.y + 10.0, rc.end.y - Levels.WALL_R - Levels.car_need(g, m) * 30.0 / inner)
+	ci.draw_dashed_line(Vector2(rc.position.x + 8, y), Vector2(rc.end.x - 8, y), Pal.GOLD, 6.0, 14.0, true, true)
+	ci.draw_dashed_line(Vector2(rc.position.x + 8, y), Vector2(rc.end.x - 8, y), Color(Pal.INK, 0.5), 2.0, 14.0, true, true)
 
 
 ## A tipper bucket behind the water: glass, the area it swings through, its

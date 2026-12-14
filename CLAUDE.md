@@ -87,12 +87,17 @@ It must end with `ALL LEVELS PASS`.
   ring with a key drawn in it; once 10% of the water has passed through, its door, a
   wall with gold studs and a padlock, slides open). A dotted line links each key to
   its door. Keys don't count towards stars; they just open the way.
-- **World 3 Peaks:** *sliders* (bars that glide to a point and back) from 3-1 and
-  *wheels* (spinning arms that fling water the way they turn) from 3-4. Moving parts
-  start when the gate opens and run on the water's own clock (steps simulated), so a
+- **World 3 Peaks:** *sliders* (bars that glide to a point and back) from 3-1, used as
+  doors in a wall, trapdoors in a floor and pushers that sweep a shelf, and *cable cars*
+  from 3-9 (`car` mover: a bucket hanging from a cable with a dashed gold fill line;
+  once filled to the line and no more water is arriving it travels to the far end,
+  opens its floor, then comes back). A cable car runs under a roof wall with a hole
+  over its start, so water can only cross by riding it. Water riding in a car counts
+  for rings it passes. Sliders run on the water's own clock (steps simulated), so a
   Retry plays out exactly the same and a slow phone sees the same pour, just slower.
-  Their whole path is a no-draw area (hatched rect for sliders, a circle with arrows for
-  wheels), so a drawn line never crosses a moving part.
+  Their whole path is a no-draw area, so a drawn line never crosses a moving part.
+  *Wheels* were taken out of World 3 (14 Dec 2026): water can only move so fast per
+  step, so a wheel can't lift or throw water and players found them pointless.
 - Pacing (Cut the Rope / Happy Glass style), for 20 levels: 1-3 teach piece A with a
   hint, 4-7 practise it, 8 a breather, 9-11 teach piece B, 12-15 practise and combine,
   16 a breather, 17-19 mix everything, 20 a capstone with more water (2-20 High tide).
