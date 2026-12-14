@@ -110,6 +110,14 @@ It must end with `ALL LEVELS PASS`.
   the tests, so a Retry plays out the same. Seesaws swing slowly (`SEESAW_RATE`) so
   they never fling water. Water landing far from a seesaw flies over it: drop water
   onto the plank from close above.
+- **World 6 Storm:** *wind* from 6-1 (sideways gravity, `wind` in the level data). It blows
+  only while there's water in the start tank, then dies down so the water can settle
+  before scoring. Steady from 6-1, *gusts* that come and go from 6-4, *turning wind* that
+  swings side to side from 6-7. Faint streaks with arrow heads drift the way it blows,
+  showing the coming wind before the pour. Wind changes `sim.gravity_px`; reset it to
+  `Levels.GRAVITY` on Retry.
+- Lines just under a gate that block the stream make it fountain up high. Let the
+  stream fall onto a line at a shallow angle, or further down.
 - With sliding doors in a level, the score waits for the water to stay still for a
   whole cycle of the slowest slider (`Levels.calm_needed`), because a closed door
   can hold water back.
@@ -327,7 +335,7 @@ https://claude.ai/artifact/318HhgsQpSxhiCWbruJstv
   low bit rate).
 - Music belongs to each world and is the same for every player (Conor, 13 Dec 2026).
   Sound styles change only the effects. Spring uses the gentle keys track, Coast the
-  marimba track, Peaks the bubbly track, Dunes a slow keys track and Woods a brighter marimba track (`MUSIC` in `make_audio.py`; remake only
+  marimba track, Peaks the bubbly track, Dunes a slow keys track, Woods a brighter marimba track and Storm a slow pluck track (`MUSIC` in `make_audio.py`; remake only
   some worlds with `python3 tools/make_audio.py music coast peaks dunes`). The paid
   upgrade screen (when built) lists the sound styles under "What's in the full game",
   and the Settings preview tap stays.

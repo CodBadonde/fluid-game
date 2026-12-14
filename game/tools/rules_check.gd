@@ -138,7 +138,7 @@ static func run_level(g: Dictionary, lines: Array) -> Dictionary:
 	sim.set_segments(open[0], open[1])
 	var mk: Array = Levels.sim_markers(g)
 	sim.set_markers(mk[0], mk[1])
-	var moving: bool = not g.movers.is_empty()
+	var moving: bool = Levels.has_motion(g)
 	var has_keys: bool = not g.keys.is_empty()
 	var has_cups: bool = not g.cups.is_empty()
 	var calm := 0
@@ -159,7 +159,7 @@ static func run_level(g: Dictionary, lines: Array) -> Dictionary:
 			Levels.update_movers(g, sim, 1)
 			var s := Levels.add_movers(g, base)
 			sim.set_segments(s[0], s[1])
-			moving = not g.movers.is_empty()
+			moving = Levels.has_motion(g)
 		sim.step_once()
 		steps = f
 		if f % 15 == 0:

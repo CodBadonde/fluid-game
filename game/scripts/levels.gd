@@ -19,6 +19,8 @@ const MARKER_NEED := 0.10 # share of the water that must pass through a ring
 const LEVELS_PER_WORLD := 10
 const TIP_ANGLE := 2.0 # how far a tipper bucket turns (radians, about 115 degrees)
 const TIP_TIME := 0.9 # seconds a tipper takes to tip
+const GRAVITY := Vector2(0, 0.25) # FluidSim's gravity, px per step squared
+const WIND_RAMP := 0.004 # how fast the wind rises and falls (per sim step)
 const SEESAW_MAX := 0.35 # a seesaw's lean either way (radians, about 20 degrees)
 const SEESAW_RATE := 0.02 # how fast a seesaw swings (radians per sim step), slow so it never flings water
 
@@ -28,6 +30,8 @@ const SEESAW_RATE := 0.02 # how fast a seesaw swings (radians per sim step), slo
 #           key rings (send water through to open a locked door)
 #   Dunes: cups (fill to the line and the floor opens) and two start tanks
 #   Peaks: sliders (bars that glide back and forth) and wheels (spinning arms)
+#   Storm: wind that blows while the tanks pour (steady, then gusts that come
+#           and go, then wind that swings from side to side)
 #   Woods: tippers (buckets that tip over once filled) and seesaws (planks
 #           that lean towards the side with more water on it)
 const WORLDS := [
@@ -36,6 +40,7 @@ const WORLDS := [
 	{"name": "Peaks", "bg": Color("eef0ea"), "bg2": Color("dce3d8")},
 	{"name": "Dunes", "bg": Color("f8ede4"), "bg2": Color("efd6c4")},
 	{"name": "Woods", "bg": Color("eff1e6"), "bg2": Color("dde6cf")},
+	{"name": "Storm", "bg": Color("eef1f3"), "bg2": Color("d8dfe6")},
 ]
 
 # Level fields:
@@ -63,6 +68,9 @@ const WORLDS := [
 #           tips over once it holds `need` of the water
 #       {seesaw: pivot, len (half length), tilt (-1 starts left end down, +1 right),
 #           max (lean, radians)}  a plank that leans to the side with more water
+#   wind {x, mode, period}  wind while the tanks pour: x is the sideways push
+#                           (0.06 is strong; + blows right); mode "steady",
+#                           "gust" (comes and goes) or "swing" (changes side)
 #   solution [[pts]]        designer solution, used by the rules check
 const LIST := [
 	{
@@ -680,6 +688,130 @@ const LIST := [
 		"ink": 780,
 		"solution": [[Vector2(708, 500), Vector2(450, 640)], [Vector2(12, 830), Vector2(250, 960)]],
 	},
+	# ---------------------------------------------------------------- World 6: Storm
+	# New: steady wind (6-1), gusts (6-4), turning wind (6-7). The wind blows
+	# while there's water in the start tank, then dies down.
+	{
+		"id": "6-1", "name": "Tailwind",
+		"hint": "The wind blows while the tank pours. Let it carry the water",
+		"count": 1100,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(440, 1000, 272, 300),
+		"traps": [Rect2(8, 1060, 400, 240)],
+		"wind": {"x": 0.05},
+		"ink": 1000,
+		"guide": [[Vector2(12, 470), Vector2(300, 560)]],
+		"solution": [[Vector2(12, 470), Vector2(300, 560)]],
+	},
+	{
+		"id": "6-2", "name": "Headwind",
+		"hint": "Now the wind is against you",
+		"count": 1150,
+		"tank": {"x": 420, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1000, 300, 300),
+		"traps": [Rect2(330, 1060, 382, 240)],
+		"wind": {"x": 0.05},
+		"ink": 800,
+		"solution": [[Vector2(708, 440), Vector2(200, 700)]],
+	},
+	{
+		"id": "6-3", "name": "Crosswind",
+		"hint": "Every ring needs water. Mind the wind",
+		"count": 1150,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(200, 1040, 320, 260),
+		"traps": [Rect2(8, 1080, 170, 220), Rect2(542, 1080, 170, 220)],
+		"markers": [Vector2(440, 740)],
+		"wind": {"x": 0.05},
+		"ink": 720,
+		"solution": [[Vector2(12, 450), Vector2(220, 520)], [Vector2(708, 860), Vector2(440, 1010)]],
+	},
+	{
+		"id": "6-4", "name": "Gusts",
+		"hint": "Gusts come and go. Shield the stream",
+		"count": 1150,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1000, 250, 300),
+		"traps": [Rect2(280, 1060, 432, 240)],
+		"wind": {"x": 0.07, "mode": "gust", "period": 3.0},
+		"ink": 900,
+		"guide": [[Vector2(330, 620), Vector2(230, 960)]],
+		"solution": [[Vector2(330, 620), Vector2(230, 960)]],
+	},
+	{
+		"id": "6-5", "name": "Gust ring",
+		"hint": "Send the water upwind of the ring, then bring it back",
+		"count": 1200,
+		"tank": {"x": 420, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(440, 1000, 272, 300),
+		"traps": [Rect2(8, 1060, 400, 240)],
+		"markers": [Vector2(205, 715)],
+		"wind": {"x": -0.07, "mode": "gust", "period": 3.0},
+		"ink": 1050,
+		"solution": [[Vector2(708, 460), Vector2(420, 560)], [Vector2(12, 880), Vector2(470, 1010)]],
+	},
+	{
+		"id": "6-6", "name": "Windy bucket",
+		"hint": "The wind carries what the bucket throws",
+		"count": 1200,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(460, 1000, 252, 300),
+		"traps": [Rect2(8, 1060, 430, 240)],
+		"movers": [{"tipper": Vector2(330, 660), "w": 110, "h": 110, "need": 0.2, "dir": 1}],
+		"wind": {"x": 0.05},
+		"ink": 820,
+		"solution": [[Vector2(12, 450), Vector2(250, 540)], [Vector2(100, 800), Vector2(430, 920)]],
+	},
+	{
+		"id": "6-7", "name": "Turning wind",
+		"hint": "This wind changes sides. Catch it both ways",
+		"count": 1200,
+		"tank": {"x": 240, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(270, 1040, 180, 260),
+		"traps": [Rect2(8, 1080, 240, 220), Rect2(472, 1080, 240, 220)],
+		"wind": {"x": 0.09, "mode": "swing", "period": 3.0},
+		"ink": 1040,
+		"guide": [[Vector2(80, 700), Vector2(320, 1000)], [Vector2(640, 700), Vector2(400, 1000)]],
+		"solution": [[Vector2(80, 700), Vector2(320, 1000)], [Vector2(640, 700), Vector2(400, 1000)]],
+	},
+	{
+		"id": "6-8", "name": "Rocking plank",
+		"hint": "The wind helps, but the plank needs the water on its left",
+		"count": 1250,
+		"tank": {"x": 440, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1000, 380, 300),
+		"traps": [Rect2(410, 1060, 302, 240)],
+		"movers": [{"seesaw": Vector2(360, 760), "len": 180, "tilt": 1}],
+		"wind": {"x": -0.05},
+		"ink": 400,
+		"solution": [[Vector2(708, 480), Vector2(470, 600)]],
+	},
+	{
+		"id": "6-9", "name": "Storm door",
+		"hint": "Gusts help you reach the key. Then catch everything",
+		"count": 1300,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1020, 320, 280),
+		"traps": [Rect2(350, 1060, 362, 240)],
+		"keys": [{"at": Vector2(420, 760), "door": [Vector2(8, 1020), Vector2(328, 1020)]}],
+		"wind": {"x": 0.07, "mode": "gust", "period": 3.0},
+		"ink": 860,
+		"solution": [[Vector2(12, 460), Vector2(220, 530)], [Vector2(708, 840), Vector2(320, 1000)]],
+	},
+	{
+		"id": "6-10", "name": "Eye of the storm",
+		"hint": "Two taps, a turning wind, a ring and a key. The last pour of the storm",
+		"count": 1800,
+		"tank": {"x": 30, "w": 220, "floor": 340, "gate_w": 90},
+		"tank2": {"x": 470, "w": 220, "floor": 340, "gate_w": 90},
+		"goal": Rect2(200, 1020, 320, 280),
+		"traps": [Rect2(8, 1080, 170, 220), Rect2(542, 1080, 170, 220)],
+		"markers": [Vector2(360, 700)],
+		"keys": [{"at": Vector2(140, 800), "door": [Vector2(200, 1020), Vector2(520, 1020)]}],
+		"wind": {"x": 0.06, "mode": "swing", "period": 5.0},
+		"ink": 1250,
+		"solution": [[Vector2(708, 520), Vector2(420, 640)], [Vector2(12, 860), Vector2(290, 990)], [Vector2(708, 860), Vector2(430, 990)]],
+	},
 ]
 
 
@@ -782,6 +914,7 @@ static func build(lv: Dictionary) -> Dictionary:
 	# Moving parts. Their clock (g.t, seconds) starts when the gate opens. You
 	# can't draw where they move, so a drawn line never cuts through one.
 	g.movers = lv.get("movers", [])
+	g.wind = lv.get("wind", {})
 	for m in g.movers:
 		if m.has("slider"):
 			var a: Vector2 = m.slider[0]
@@ -918,6 +1051,7 @@ static func mover_segments(g: Dictionary) -> Array:
 ## Fresh state for the moving parts (before a pour).
 static func reset_movers(g: Dictionary) -> void:
 	g.t = 0.0
+	g.wind_now = 0.0
 	g.mstate = []
 	for m in g.movers:
 		if m.has("tipper"):
@@ -972,6 +1106,25 @@ static func tipper_need(g: Dictionary, m: Dictionary) -> int:
 	return int(ceilf(float(m.get("need", 0.15)) * g.count))
 
 
+## The wind's push at time g.t (sideways gravity, px per step squared; + is
+## to the right). Steady wind blows all the time; gusts come and go; a turning
+## wind swings from one side to the other.
+static func wind_target(g: Dictionary) -> float:
+	var w: Dictionary = g.wind
+	var x := float(w.x)
+	var period := float(w.get("period", 0.0))
+	match w.get("mode", "steady"):
+		"gust":
+			return x * (0.5 - 0.5 * cos(TAU * g.t / period))
+		"swing":
+			return x * cos(TAU * g.t / period)
+	return x
+
+
+static func has_motion(g: Dictionary) -> bool:
+	return not g.movers.is_empty() or not g.wind.is_empty()
+
+
 ## Moves the parts that react to the water, for `steps` sim steps. A tipper
 ## tips once it holds enough water; a seesaw leans towards the side with more
 ## water on it. Returns [["tip" or "flip", index], ...] for sounds.
@@ -979,6 +1132,12 @@ static func update_movers(g: Dictionary, sim: Node2D, steps: int) -> Array:
 	var ev := []
 	if steps <= 0:
 		return ev
+	if not g.wind.is_empty():
+		# Wind blows while there's water in the start tanks, then dies down, so
+		# the water can settle before it's scored.
+		var target := wind_target(g) if in_tanks(sim, g) > 0 else 0.0
+		g.wind_now = move_toward(g.wind_now, target, WIND_RAMP * steps)
+		sim.gravity_px = GRAVITY + Vector2(g.wind_now, 0.0)
 	for k in g.movers.size():
 		var m: Dictionary = g.movers[k]
 		var st: Dictionary = g.mstate[k]

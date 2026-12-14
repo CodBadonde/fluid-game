@@ -317,6 +317,8 @@ func reset_level(keep_lines := true) -> void:
 	marker_frac.clear()
 	marker_pop.clear()
 	Levels.reset_movers(g)
+	if sim:
+		sim.gravity_px = Levels.GRAVITY
 	key_frac.clear()
 	door_anim.clear()
 	for k in g.keys.size():
@@ -650,7 +652,7 @@ func _process(delta: float) -> void:
 	if state == DONE and result_t < 0.6:
 		bg.queue_redraw()
 	front.queue_redraw()
-	if not g.markers.is_empty() or not g.keys.is_empty() or not g.movers.is_empty() or not g.cups.is_empty() or g.tanks.size() > 1:
+	if not g.markers.is_empty() or not g.keys.is_empty() or not g.movers.is_empty() or not g.cups.is_empty() or g.tanks.size() > 1 or not g.wind.is_empty():
 		back.queue_redraw()
 	ink_bar.queue_redraw()
 	_update_hud_stars(delta)
@@ -713,7 +715,7 @@ func _move_parts(delta: float) -> void:
 		Sfx.play("chime", 12)
 		Sfx.buzz(25)
 		shake = 0.0 if SaveData.reduce_motion else 0.15
-	if g.movers.is_empty() or sim == null or sim.paused:
+	if not Levels.has_motion(g) or sim == null or sim.paused:
 		return
 	var n_steps: int = sim.get_last_substeps()
 	g.t += n_steps / 60.0

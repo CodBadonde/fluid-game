@@ -11,6 +11,8 @@ class_name Mech
 ## Behind the water: trap stripes, moving-part paths, key rings and the dotted
 ## link from each key ring to its door.
 static func draw_back(ci: CanvasItem, g: Dictionary, looking: bool, key_frac: Array, now: float) -> void:
+	if not g.wind.is_empty():
+		_draw_wind(ci, g, looking, now)
 	for k in range(1, g.tanks.size()):
 		ci.draw_colored_polygon(g.tanks[k].poly, Pal.GLASS)
 	for k in g.cups.size():
@@ -88,6 +90,29 @@ static func draw_back(ci: CanvasItem, g: Dictionary, looking: bool, key_frac: Ar
 			if f > 0.0:
 				ci.draw_arc(c, r - 12, -PI / 2, -PI / 2 + TAU * f, 32, Pal.GOLD, 10.0, true)
 		draw_key(ci, c, 1.0, Pal.INK)
+
+
+## Wind: faint streaks with arrow heads drifting the way it blows. Before the
+## pour they show the wind to come; during it they follow its strength.
+static func _draw_wind(ci: CanvasItem, g: Dictionary, looking: bool, now: float) -> void:
+	var full := absf(float(g.wind.x))
+	var w: float = Levels.wind_target(g) if looking else g.wind_now
+	if looking and g.wind.get("mode", "steady") == "gust":
+		w = float(g.wind.x) * 0.6
+	var dir := signf(w) if w != 0.0 else signf(float(g.wind.x))
+	var k := clampf(absf(w) / maxf(full, 0.001), 0.0, 1.0)
+	var a := 0.07 + 0.2 * k
+	var speed := 60.0 + 420.0 * k
+	for i in 14:
+		var y := 170.0 + fmod(i * 337.0, 1000.0)
+		var sl := 50.0 + fmod(i * 53.0, 50.0)
+		var x := fposmod(i * 211.0 + now * speed * (0.8 + 0.05 * (i % 5)), Levels.W + 200.0) - 100.0
+		if dir < 0.0:
+			x = Levels.W - x
+		var tail := Vector2(x - dir * sl, y)
+		var head := Vector2(x, y)
+		ci.draw_line(tail, head, Color(Pal.INK, a), 4.0, true)
+		ci.draw_colored_polygon(PackedVector2Array([head + Vector2(dir * 10, 0), head + Vector2(-dir * 2, -7), head + Vector2(-dir * 2, 7)]), Color(Pal.INK, a))
 
 
 ## Where a cup's fill line sits (settled water takes about 30 px^2 a drop).

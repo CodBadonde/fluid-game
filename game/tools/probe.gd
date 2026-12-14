@@ -2,7 +2,8 @@ extends SceneTree
 ## Design aid: where does the water go? Plays a level's designer solution with
 ## up to 8 probe rings in place of its gold rings and prints the share of the
 ## water that passed through each.
-##   godot --headless --path game -s res://tools/probe.gd -- <id> "x,y x,y ..."
+##   godot --headless --path game -s res://tools/probe.gd -- <id> "x,y x,y ..." [none]
+## With "none" it plays with no lines instead.
 
 const RC := preload("res://tools/rules_check.gd")
 
@@ -16,7 +17,8 @@ func _initialize() -> void:
 		pts.append(Vector2(float(xy[0]), float(xy[1])))
 	lv.markers = pts
 	var g := Levels.build(lv)
-	var r: Dictionary = RC.run_level(g, lv.get("solution", []))
+	var lines: Array = [] if args.size() > 2 and args[2] == "none" else lv.get("solution", [])
+	var r: Dictionary = RC.run_level(g, lines)
 	for i in pts.size():
 		print("%s  %d%%" % [pts[i], r.rings[i]])
 	print("goal %.1f%%" % r.pct)
