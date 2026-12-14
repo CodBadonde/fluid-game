@@ -6,9 +6,9 @@ extends Screen
 signal pick(index: int)
 signal back
 
-const COLS := 3
-const TILE := 190.0
+const TILE := 190.0 # full tile size; tiles shrink to fit bigger worlds
 const GAP := 28.0
+const MAX_COLS := 4
 
 var tiles: Array[Button] = []
 var t := 0.0
@@ -81,22 +81,33 @@ func place() -> void:
 	prev_btn.size = prev_btn.custom_minimum_size
 	next_btn.position = Vector2(720 - 30 - 84, safe_top + 140)
 	next_btn.size = next_btn.custom_minimum_size
+	# Up to 12 levels: 3 columns of big tiles. More (up to 20): 4 columns by 5 rows.
+	# Tiles shrink only as much as needed to fit between the header and the
+	# bottom of the safe area.
 	var n := tiles.size()
-	var grid_w := COLS * TILE + (COLS - 1) * GAP
+	var cols := 3 if n <= 12 else MAX_COLS
+	var rows := maxi(1, ceili(n / float(cols)))
+	var top := safe_top + 300.0
+	var avail_h := safe_bottom - 30.0 - top
+	var tile := minf(TILE, (680.0 + GAP) / cols - GAP)
+	tile = minf(tile, (avail_h + GAP) / rows - GAP)
+	var gap := GAP * tile / TILE
+	var grid_w := cols * tile + (cols - 1) * gap
+	var grid_h := rows * tile + (rows - 1) * gap
 	var x0 := 360 - grid_w * 0.5
-	var rows := ceili(n / float(COLS))
-	var grid_h := rows * TILE + (rows - 1) * GAP
-	var y0 := maxf(safe_top + 300, 720 - grid_h * 0.5 + 80)
-	for i in tiles.size():
-		var r := i / COLS
-		var c := i % COLS
-		var x := x0 + c * (TILE + GAP)
-		if r == rows - 1 and n % COLS != 0:
+	var y0 := maxf(top, minf(720 - grid_h * 0.5 + 80, safe_bottom - 30.0 - grid_h))
+	for i in n:
+		var r := i / cols
+		var c := i % cols
+		var x := x0 + c * (tile + gap)
+		if r == rows - 1 and n % cols != 0:
 			# centre the last row
-			var n_last := n % COLS
-			x = 360 - (n_last * TILE + (n_last - 1) * GAP) * 0.5 + c * (TILE + GAP)
-		tiles[i].position = Vector2(x, y0 + r * (TILE + GAP))
-		tiles[i].size = Vector2(TILE, TILE)
+			var n_last := n % cols
+			x = 360 - (n_last * tile + (n_last - 1) * gap) * 0.5 + c * (tile + gap)
+		tiles[i].position = Vector2(x, y0 + r * (tile + gap))
+		tiles[i].custom_minimum_size = Vector2(tile, tile)
+		tiles[i].size = Vector2(tile, tile)
+		tiles[i].pivot_offset = Vector2(tile, tile) * 0.5
 
 
 func _process(delta: float) -> void:
@@ -132,7 +143,10 @@ static func draw_drop(ci: CanvasItem, c: Vector2, r: float, filled: bool) -> voi
 
 
 func _draw_tile(ci: Control, i: int, open: bool, lv: Dictionary) -> void:
-	var s := ci.size
+	# Drawn at full tile size and scaled down to fit smaller tiles.
+	var sc := ci.size.x / TILE
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2(sc, sc))
+	var s := Vector2(TILE, TILE)
 	var f := Pal.get_font()
 	if not open:
 		# Padlock drawn in code
