@@ -14,7 +14,10 @@ var reset_armed := false
 # held still long enough to read. A hand-drawn coral line sketches itself in, the
 # word lets go and all of it drops together, runs down the line into the bucket,
 # the bucket drains onto a second line that carries it off the right edge, and
-# the word fades back in.
+# the word fades back in while the bucket drains: from clear when the plug opens
+# to solid once the last of the water has left the screen (Conor, 14 Dec 2026).
+# The water layer spans the whole visible width, so on wide screens the water
+# never stops at a hard edge.
 # The bucket's walls are part of the simulation and drawn in front of the water,
 # so water never shows through or over it. Tap the scene to replay.
 const TitleWord := preload("res://scripts/title_word.gd")
@@ -25,7 +28,7 @@ const WORD_Y := 360.0 # baseline of "Water"
 const WORD_SIZE := 170
 const BUCKET := Rect2(492, 596, 186, 124)
 const PLUG_W := 64.0
-const SCENE_H := 940.0 # water is drawn down to here (behind the Play button)
+const SCENE_H := 1100.0 # water is drawn down to here (behind the buttons)
 const READ_T := 1.8
 const READ_AGAIN_T := 1.2
 const SKETCH_T := 1.2
@@ -34,6 +37,11 @@ const MELT_T := 0.45
 var sim: Node2D
 var water_vp: SubViewport
 var water_view: Sprite2D
+var word_sim: Node2D # a still copy of the word, faded in while the bucket drains
+var word_vp: SubViewport
+var word_view: Sprite2D
+var scene_w := 720.0 # how far right the water layer reaches (the visible edge)
+var fade := 0.0
 var front: Node2D
 var line_pts := PackedVector2Array()
 var drain_pts := PackedVector2Array()
@@ -66,22 +74,12 @@ func build() -> void:
 func _build_pour() -> void:
 	line_pts = _hand_line()
 	drain_pts = _drain_line()
-	water_vp = SubViewport.new()
-	water_vp.size = Vector2i(360, int(SCENE_H * 0.5))
-	water_vp.transparent_bg = true
-	water_vp.disable_3d = true
-	water_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	add_child(water_vp)
-	water_vp.canvas_transform = Transform2D.IDENTITY.scaled(Vector2(0.5, 0.5))
-	water_view = Sprite2D.new()
-	water_view.centered = false
-	water_view.texture = water_vp.get_texture()
-	water_view.scale = Vector2(2, 2)
-	water_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	var sm := ShaderMaterial.new()
-	sm.shader = load("res://water.gdshader")
-	water_view.material = sm
-	add_child(water_view)
+	water_vp = _water_layer(Vector2i(360, int(SCENE_H * 0.5)))
+	water_view = water_vp.get_meta("view")
+	# The returning word only needs the top of the scene.
+	word_vp = _water_layer(Vector2i(360, int(WORD_Y * 0.5) + 40))
+	word_view = word_vp.get_meta("view")
+	_show_word(false)
 	front = Node2D.new()
 	front.draw.connect(_draw_front)
 	add_child(front)
@@ -95,7 +93,55 @@ func _build_pour() -> void:
 		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		sim.material = mat
 		water_vp.add_child(sim)
+		word_sim = Levels.make_sim()
+		word_sim.material = mat
+		word_sim.paused = true
+		word_vp.add_child(word_sim)
+		word_sim.set_positions(PackedVector2Array(TitleWord.POINTS))
+	_fit_scene()
 	_start_loop(READ_T)
+
+
+## The faded-in word copy only renders while it's on screen.
+func _show_word(on: bool) -> void:
+	word_view.visible = on
+	word_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+
+
+## A half-resolution layer that the water draws into, shown through the water shader.
+func _water_layer(size: Vector2i) -> SubViewport:
+	var vp := SubViewport.new()
+	vp.size = size
+	vp.transparent_bg = true
+	vp.disable_3d = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(vp)
+	vp.canvas_transform = Transform2D.IDENTITY.scaled(Vector2(0.5, 0.5))
+	var view := Sprite2D.new()
+	view.centered = false
+	view.texture = vp.get_texture()
+	view.scale = Vector2(2, 2)
+	view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://water.gdshader")
+	view.material = sm
+	add_child(view)
+	vp.set_meta("view", view)
+	return vp
+
+
+## Stretch the water layer and the drain line to the visible right edge, so the
+## water runs right off the screen on any screen shape.
+func _fit_scene() -> void:
+	if not water_vp:
+		return
+	scene_w = maxf(720.0, right_x) + 8.0
+	water_vp.size = Vector2i(int(ceil(scene_w * 0.5)), int(SCENE_H * 0.5))
+	drain_pts = _drain_line()
+	if sim:
+		# Room past the edge for drained water to fall away out of sight.
+		sim.world_size = Vector2(scene_w + 300.0, 1500)
+		_push_walls()
 
 
 ## A slightly wobbly line, like a player drew it: a hook at the high end so
@@ -112,14 +158,19 @@ func _hand_line() -> PackedVector2Array:
 	return pts
 
 
-## The drain line: from under the bucket's plug, wobbling down and off the right edge.
+## The drain line: from under the bucket's plug, wobbling down and off the right edge
+## of the screen (however wide the screen is).
 func _drain_line() -> PackedVector2Array:
 	var pts := PackedVector2Array([Vector2(534, 724), Vector2(538, 754)])
 	var a := Vector2(548, 760)
-	var b := Vector2(790, 826)
-	for i in 9:
-		var k := i / 8.0
-		var wob := 0.0 if i == 0 or i == 8 else sin(k * 13.0 + 1.3) * 3.5
+	var end_x := scene_w + 70.0
+	# Steep enough that no puddle lingers on it, but it stays inside the water layer.
+	var slope := minf(0.4, 280.0 / (end_x - 548))
+	var b := Vector2(end_x, 760 + (end_x - 548) * slope)
+	var n := maxi(8, int((end_x - 548) / 30.0))
+	for i in n + 1:
+		var k := i / float(n)
+		var wob := 0.0 if i == 0 or i == n else sin(k * 13.0 + 1.3) * 3.5
 		pts.append(a.lerp(b, k) + Vector2(0, wob))
 	return pts
 
@@ -130,6 +181,8 @@ func _start_loop(read_t: float) -> void:
 	still_t = 0.0
 	plug = 0.0
 	plug_open = false
+	fade = 0.0
+	_show_word(false)
 	if sim:
 		sim.set_positions(PackedVector2Array(TitleWord.POINTS))
 		sim.paused = true
@@ -178,6 +231,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func place() -> void:
+	_fit_scene()
 	var cx := 360.0
 	var y := 930.0
 	for n in ["Play", "Sub", "Levels", "Settings"]:
@@ -230,20 +284,33 @@ func _process(delta: float) -> void:
 				plug_open = true
 				if sim:
 					_push_walls()
-			# Wait until the bucket is (nearly) empty before the word comes back.
-			var left: int = sim.count_in_rect(BUCKET.grow(4)) if sim else 0
-			if (left < 4 and phase_t > 0.8) or phase_t > 6.0:
+			# The word fades back in as the water leaves: clear when the plug
+			# opens, solid once the last drop is off the screen.
+			var gone := 1.0
+			if sim and plug_open:
+				var total: int = maxi(1, sim.get_particle_count())
+				var on_screen: int = sim.count_in_rect(Rect2(-50, -300, scene_w + 50, SCENE_H + 300))
+				gone = 1.0 - on_screen / float(total)
+				if on_screen < 3:
+					gone = 1.0
+			elif not plug_open:
+				gone = 0.0
+			# Never faster than about 1.2 s, and never backwards.
+			fade = clampf(maxf(fade, minf(gone, fade + delta / 1.2)), 0.0, 1.0)
+			if word_sim:
+				_show_word(fade > 0.0)
+				(word_view.material as ShaderMaterial).set_shader_parameter("fade", fade)
+			if (fade >= 1.0 and phase_t > 0.8) or phase_t > 9.0:
 				_set_phase(RETURN)
-				# The word reappears, made of fresh water, and fades in.
+				# Swap the faded-in copy for the real water, already in place.
 				if sim:
 					sim.set_positions(PackedVector2Array(TitleWord.POINTS))
 					sim.paused = true
-				water_view.modulate.a = 0.0
+				_show_word(false)
 		RETURN:
-			water_view.modulate.a = clampf(phase_t / 0.6, 0.0, 1.0)
-			if phase_t > 0.7:
+			# The lines rub out, then the loop starts again.
+			if phase_t > 0.55:
 				loops += 1
-				water_view.modulate.a = 1.0
 				_start_loop(READ_AGAIN_T)
 	front.queue_redraw()
 
