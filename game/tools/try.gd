@@ -19,5 +19,5 @@ func _initialize() -> void:
 				pl.append(Vector2(float(xy[0]), float(xy[1])))
 			lines.append(pl)
 		var r: Dictionary = RC.run_level(g, lines)
-		print("%s  %.1f%% rings %s keys %s  strays %s" % [cand, r.pct, r.rings, r.keys, r.strays.slice(0, 4)])
+		print("%s  %.1f%% rings %s keys %s doors %s  strays %s" % [cand, r.pct, r.rings, r.keys, r.doors, r.strays.slice(0, 4)])
 	quit()

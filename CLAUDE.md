@@ -90,6 +90,12 @@ It must end with `ALL LEVELS PASS`.
   with a hint (2-1, 2-4, 3-1, 3-4), practised for two or three levels, mixed with older
   ideas, a "breather" level after a hard one (3-3), and a capstone with more water at
   10 (2-10 High tide, 3-10 Summit).
+- **World 4 Dunes:** *cups* from 4-1 (an open cup with a dashed gold fill line;
+  fill it to the line and its floor slides open, along with its linked door if it
+  has one) and *two start tanks* from 4-4 (they open together and share the water).
+- With sliding doors in a level, the score waits for the water to stay still for a
+  whole cycle of the slowest slider (`Levels.calm_needed`), because a closed door
+  can hold water back.
 - Level select shows one world at a time with arrows beside the world name (the
   grid-or-map choice is still open with Conor).
 - Code: mechanics data and physics are in `levels.gd` (`static_segments`,
@@ -304,8 +310,8 @@ https://claude.ai/artifact/318HhgsQpSxhiCWbruJstv
   low bit rate).
 - Music belongs to each world and is the same for every player (Conor, 13 Dec 2026).
   Sound styles change only the effects. Spring uses the gentle keys track, Coast the
-  marimba track and Peaks the bubbly track (`MUSIC` in `make_audio.py`; remake only
-  some worlds with `python3 tools/make_audio.py music coast peaks`). The paid
+  marimba track, Peaks the bubbly track and Dunes a slow keys track (`MUSIC` in `make_audio.py`; remake only
+  some worlds with `python3 tools/make_audio.py music coast peaks dunes`). The paid
   upgrade screen (when built) lists the sound styles under "What's in the full game",
   and the Settings preview tap stays.
 - Music loops are about 1.5 to 2 minutes, in two sections, because short loops that

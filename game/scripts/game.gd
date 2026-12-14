@@ -104,6 +104,7 @@ var hud_pop: Array[float] = [0.0, 0.0, 0.0]
 var key_frac: Array = []
 var door_anim: Array = []
 var seg_base: Array = [] # fixed segments, reused while moving parts move
+var cup_anim: Array = []
 
 
 func _ready() -> void:
@@ -322,13 +323,17 @@ func reset_level(keep_lines := true) -> void:
 		g.door_open[k] = false
 		key_frac.append(0.0)
 		door_anim.append(0.0)
+	cup_anim.clear()
+	for k in g.cups.size():
+		g.cup_open[k] = false
+		cup_anim.append(0.0)
 	for m in g.markers:
 		marker_hit.append(false)
 		marker_frac.append(0.0)
 		marker_pop.append(0.0)
 	if sim:
 		sim.paused = false
-		sim.reset(g.count, g.spawn)
+		Levels.fill_tanks(sim, g)
 		sim.set_markers(PackedVector2Array(), PackedFloat32Array())
 	_push_segments()
 	_set_world_view(false, true)
@@ -645,7 +650,7 @@ func _process(delta: float) -> void:
 	if state == DONE and result_t < 0.6:
 		bg.queue_redraw()
 	front.queue_redraw()
-	if not g.markers.is_empty() or not g.keys.is_empty() or not g.movers.is_empty():
+	if not g.markers.is_empty() or not g.keys.is_empty() or not g.movers.is_empty() or not g.cups.is_empty() or g.tanks.size() > 1:
 		back.queue_redraw()
 	ink_bar.queue_redraw()
 	_update_hud_stars(delta)
@@ -699,6 +704,15 @@ func _move_parts(delta: float) -> void:
 	for k in door_anim.size():
 		if g.door_open[k]:
 			door_anim[k] = minf(1.0, door_anim[k] + delta * 3.0)
+	for k in cup_anim.size():
+		if g.cup_open[k]:
+			cup_anim[k] = minf(1.0, cup_anim[k] + delta * 3.0)
+	if not g.cups.is_empty() and sim and not Levels.update_cups(g, sim).is_empty():
+		_push_segments()
+		Sfx.play("clunk")
+		Sfx.play("chime", 12)
+		Sfx.buzz(25)
+		shake = 0.0 if SaveData.reduce_motion else 0.15
 	if g.movers.is_empty() or sim == null or sim.paused:
 		return
 	g.t += sim.get_last_substeps() / 60.0
@@ -729,7 +743,7 @@ func _check_finished(delta: float) -> void:
 	if check_timer < 0.25:
 		return
 	check_timer = 0.0
-	var tank_empty: bool = sim == null or sim.count_in_rect(g.tank_rect) == 0
+	var tank_empty: bool = sim == null or Levels.in_tanks(sim, g) == 0
 	var still: bool = sim == null or sim.get_average_speed() < 0.25
 	# Only score once no more water is reaching the goal, so the last trickle
 	# down a long ramp still counts.
@@ -739,7 +753,7 @@ func _check_finished(delta: float) -> void:
 		calm_time += 0.25
 	else:
 		calm_time = 0.0
-	if calm_time >= 1.5 or pour_time > POUR_MAX:
+	if calm_time >= Levels.calm_needed(g) or pour_time > POUR_MAX:
 		_finish()
 
 
@@ -1351,7 +1365,7 @@ func _draw_front() -> void:
 		UI.draw_capsule(front, gb, gb.lerp(mid, half), Levels.WALL_R, gate_col)
 	for p in g.pegs:
 		front.draw_circle(p, Levels.PEG_R, Pal.INK, true, -1.0, true)
-	Mech.draw_front(front, g, door_anim)
+	Mech.draw_front(front, g, door_anim, cup_anim, gate_anim)
 	# Player's lines with a soft shadow beneath
 	for l in lines:
 		var sh := PackedVector2Array()

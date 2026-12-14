@@ -11,6 +11,24 @@ class_name Mech
 ## Behind the water: trap stripes, moving-part paths, key rings and the dotted
 ## link from each key ring to its door.
 static func draw_back(ci: CanvasItem, g: Dictionary, looking: bool, key_frac: Array, now: float) -> void:
+	for k in range(1, g.tanks.size()):
+		ci.draw_colored_polygon(g.tanks[k].poly, Pal.GLASS)
+	for k in g.cups.size():
+		var cr: Rect2 = g.cups[k].rect
+		ci.draw_rect(cr, Pal.GLASS)
+		# The fill line: fill the cup this far and its floor opens.
+		var y := cup_line_y(g, k)
+		if not g.cup_open[k]:
+			ci.draw_dashed_line(Vector2(cr.position.x + 8, y), Vector2(cr.end.x - 8, y), Pal.GOLD, 6.0, 14.0, true, true)
+			ci.draw_dashed_line(Vector2(cr.position.x + 8, y), Vector2(cr.end.x - 8, y), Color(Pal.INK, 0.5), 2.0, 14.0, true, true)
+			# Small arrow heads at both ends point at the line.
+			for side in [cr.position.x - 22, cr.end.x + 22]:
+				var dir := 1.0 if side < cr.position.x else -1.0
+				var tip := Vector2(side + dir * 12, y)
+				ci.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-dir * 14, -9), tip + Vector2(-dir * 14, 9)]), Pal.INK)
+		if g.cups[k].has("door") and not g.cup_open[k]:
+			var d: Array = g.cups[k].door
+			ci.draw_dashed_line(cr.get_center(), (d[0] + d[1]) * 0.5, Color(Pal.INK, 0.25), 4.0, 14.0, true, true)
 	for tr: Rect2 in g.traps:
 		_stripes(ci, tr, Color(Pal.INK, 0.16), 34.0, 14.0)
 		# A cross badge above the trap (the goal has its label there too).
@@ -62,36 +80,61 @@ static func draw_back(ci: CanvasItem, g: Dictionary, looking: bool, key_frac: Ar
 		draw_key(ci, c, 1.0, Pal.INK)
 
 
-## In front of the water: doors (with padlocks) and the moving parts.
-static func draw_front(ci: CanvasItem, g: Dictionary, door_anim: Array) -> void:
+## Where a cup's fill line sits (settled water takes about 30 px^2 a drop).
+static func cup_line_y(g: Dictionary, k: int) -> float:
+	var cr: Rect2 = g.cups[k].rect
+	var inner := cr.size.x - 2.0 * Levels.WALL_R
+	return maxf(cr.position.y + 10.0, cr.end.y - Levels.WALL_R - Levels.cup_need(g, k) * 30.0 / inner)
+
+
+## In front of the water: doors (with padlocks), cup floors, extra gates and the moving parts.
+static func draw_front(ci: CanvasItem, g: Dictionary, door_anim: Array, cup_anim: Array, gate_anim: float) -> void:
+	for k in range(1, g.tanks.size()):
+		var ga: Vector2 = g.tanks[k].gate[0]
+		var gb: Vector2 = g.tanks[k].gate[1]
+		var col := Pal.INK.lightened(0.4)
+		if gate_anim <= 0.0:
+			UI.draw_capsule(ci, ga, gb, Levels.WALL_R, col)
+		elif gate_anim < 1.0:
+			var mid := ga.lerp(gb, 0.5)
+			UI.draw_capsule(ci, ga, ga.lerp(mid, 1.0 - gate_anim), Levels.WALL_R, col)
+			UI.draw_capsule(ci, gb, gb.lerp(mid, 1.0 - gate_anim), Levels.WALL_R, col)
+	for k in g.cups.size():
+		var cr: Rect2 = g.cups[k].rect
+		var t: float = cup_anim[k] if k < cup_anim.size() else 0.0
+		_door(ci, Vector2(cr.position.x, cr.end.y), cr.end, t, false)
+		if g.cups[k].has("door"):
+			_door(ci, g.cups[k].door[0], g.cups[k].door[1], t, true)
 	for k in g.keys.size():
-		var door: Array = g.keys[k].door
-		var a: Vector2 = door[0]
-		var b: Vector2 = door[1]
-		var t: float = door_anim[k] if k < door_anim.size() else 0.0
-		if t >= 1.0:
-			# Open: a small stub stays at the hinge end.
-			ci.draw_circle(a, Levels.WALL_R + 2, Pal.INK, true, -1.0, true)
-			continue
-		var e := b.lerp(a, t)
-		UI.draw_capsule(ci, a, e, Levels.WALL_R, Pal.INK)
-		# Gold teeth along the door so it reads as different from a wall.
-		var n := int(a.distance_to(e) / 22.0)
-		for i in n:
-			var p := a.lerp(e, (i + 0.5) / maxf(1.0, n))
-			ci.draw_circle(p, 3.0, Pal.GOLD, true, -1.0, true)
-		if t <= 0.0:
-			draw_lock(ci, (a + b) * 0.5)
-		else:
-			# The padlock pops up and away as the door opens.
-			var lp := (a + b) * 0.5 + Vector2(0, -60 * t)
-			draw_lock(ci, lp, 1.0 - t)
+		_door(ci, g.keys[k].door[0], g.keys[k].door[1], door_anim[k] if k < door_anim.size() else 0.0, true)
 	for s in Levels.mover_segments(g):
 		UI.draw_capsule(ci, s[0], s[1], Levels.WALL_R, Pal.INK)
 	for m in g.movers:
 		if m.has("wheel"):
 			ci.draw_circle(m.wheel, 15, Pal.INK, true, -1.0, true)
 			ci.draw_circle(m.wheel, 6, Pal.GOLD, true, -1.0, true)
+
+
+## A door: a wall with gold studs that slides back to its first end as t goes 0 to 1.
+static func _door(ci: CanvasItem, a: Vector2, b: Vector2, t: float, lock: bool) -> void:
+	if t >= 1.0:
+		# Open: a small stub stays at the hinge end.
+		ci.draw_circle(a, Levels.WALL_R + 2, Pal.INK, true, -1.0, true)
+		return
+	var e := b.lerp(a, t)
+	UI.draw_capsule(ci, a, e, Levels.WALL_R, Pal.INK)
+	# Gold studs along the door so it reads as different from a wall.
+	var n := int(a.distance_to(e) / 22.0)
+	for i in n:
+		var p := a.lerp(e, (i + 0.5) / maxf(1.0, n))
+		ci.draw_circle(p, 3.0, Pal.GOLD, true, -1.0, true)
+	if not lock:
+		return
+	if t <= 0.0:
+		draw_lock(ci, (a + b) * 0.5)
+	else:
+		# The padlock pops up and away as the door opens.
+		draw_lock(ci, (a + b) * 0.5 + Vector2(0, -60 * t), 1.0 - t)
 
 
 ## A small key: ring bow on the left, shaft and two teeth to the right.

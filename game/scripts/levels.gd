@@ -22,11 +22,13 @@ const LEVELS_PER_WORLD := 10
 #   Spring: lines, walls, rings, pegs, no-draw zones
 #   Coast: traps (striped tanks that keep any water that falls in) and
 #           key rings (send water through to open a locked door)
+#   Dunes: cups (fill to the line and the floor opens) and two start tanks
 #   Peaks: sliders (bars that glide back and forth) and wheels (spinning arms)
 const WORLDS := [
 	{"name": "Spring", "bg": Color("f3efe6"), "bg2": Color("e9e2d3")},
 	{"name": "Coast", "bg": Color("f5efe0"), "bg2": Color("f0e0bd")},
 	{"name": "Peaks", "bg": Color("eef0ea"), "bg2": Color("dce3d8")},
+	{"name": "Dunes", "bg": Color("f8ede4"), "bg2": Color("efd6c4")},
 ]
 
 # Level fields:
@@ -41,6 +43,9 @@ const WORLDS := [
 #   ink                     ink length in px
 #   stars [one, two, three] % needed (default 50 / 80 / 95)
 #   guide [[pts]]           dashed hint line (tutorial levels)
+#   tank2 {...}             a second start tank; the water is shared between them
+#   cups [{rect, need, door?}]  fill to need (share of the water, default 0.15)
+#                           and the cup's floor opens, plus its linked door
 #   traps [Rect2, ...]      striped open tanks: water that falls in is lost
 #   keys [{at, door: [a, b]}]  a key ring; once 10% of the water has passed
 #                           through it, its door (a wall) slides open
@@ -406,6 +411,130 @@ const LIST := [
 		"ink": 1000,
 		"solution": [[Vector2(12, 648), Vector2(330, 880)], [Vector2(712, 680), Vector2(433, 865)]],
 	},
+	# ---------------------------------------------------------------- World 4: Dunes
+	# New: cups (4-1), two start tanks (4-4).
+	{
+		"id": "4-1", "name": "Fill the cup",
+		"hint": "Fill the cup to the dashed line and its floor opens",
+		"count": 1100,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(420, 1000, 292, 300),
+		"traps": [Rect2(8, 1060, 300, 240)],
+		"cups": [{"rect": Rect2(115, 560, 140, 170), "need": 0.3}],
+		"ink": 1200,
+		"guide": [[Vector2(12, 780), Vector2(520, 960)]],
+		"solution": [[Vector2(12, 780), Vector2(520, 960)]],
+	},
+	{
+		"id": "4-2", "name": "Cup and lid",
+		"hint": "A full cup also opens its linked door",
+		"count": 1150,
+		"tank": {"x": 240, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(140, 1050, 360, 250),
+		"cups": [{"rect": Rect2(560, 690, 130, 150), "need": 0.12, "door": [Vector2(140, 1050), Vector2(500, 1050)]}],
+		"ink": 1000,
+		"solution": [[Vector2(232, 421), Vector2(560, 686)], [Vector2(699, 872), Vector2(442, 1026)]],
+	},
+	{
+		"id": "4-3", "name": "Bucket chain",
+		"hint": "One cup pours into the next",
+		"count": 1150,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(420, 1000, 292, 300),
+		"traps": [Rect2(8, 1060, 300, 240)],
+		"cups": [
+			{"rect": Rect2(115, 540, 140, 150), "need": 0.25},
+			{"rect": Rect2(500, 780, 140, 150), "need": 0.25},
+		],
+		"ink": 900,
+		"solution": [[Vector2(12, 720), Vector2(520, 770)]],
+	},
+	{
+		"id": "4-4", "name": "Two taps",
+		"hint": "Two tanks pour at once. Catch both",
+		"count": 1200,
+		"tank": {"x": 30, "w": 200, "floor": 330, "gate_w": 80},
+		"tank2": {"x": 490, "w": 200, "floor": 330, "gate_w": 80},
+		"goal": Rect2(240, 1050, 240, 250),
+		"ink": 1300,
+		"guide": [[Vector2(12, 520), Vector2(300, 900)], [Vector2(708, 520), Vector2(420, 900)]],
+		"solution": [[Vector2(12, 520), Vector2(300, 900)], [Vector2(708, 520), Vector2(420, 900)]],
+	},
+	{
+		"id": "4-5", "name": "Taps and traps",
+		"hint": "Both streams to one side",
+		"count": 1200,
+		"tank": {"x": 30, "w": 200, "floor": 330, "gate_w": 80},
+		"tank2": {"x": 300, "w": 200, "floor": 330, "gate_w": 80},
+		"goal": Rect2(520, 1000, 192, 300),
+		"traps": [Rect2(30, 1060, 200, 240), Rect2(270, 1060, 220, 240)],
+		"ink": 1100,
+		"solution": [[Vector2(12, 470), Vector2(330, 640)], [Vector2(250, 700), Vector2(640, 900)]],
+	},
+	{
+		"id": "4-6", "name": "Wide rings",
+		"hint": "Each tank has a ring just out of reach",
+		"count": 1300,
+		"tank": {"x": 160, "w": 180, "floor": 330, "gate_w": 80},
+		"tank2": {"x": 380, "w": 180, "floor": 330, "gate_w": 80},
+		"goal": Rect2(240, 1050, 240, 250),
+		"traps": [Rect2(8, 1080, 210, 220), Rect2(502, 1080, 210, 220)],
+		"markers": [Vector2(48, 650), Vector2(672, 650)],
+		"ink": 1600,
+		"solution": [[Vector2(270, 470), Vector2(110, 560)], [Vector2(450, 470), Vector2(610, 560)], [Vector2(12, 700), Vector2(320, 980)], [Vector2(708, 700), Vector2(400, 980)]],
+	},
+	{
+		"id": "4-7", "name": "Lid and tap",
+		"hint": "One tank fills the cup, the other waits on the lid",
+		"count": 1300,
+		"tank": {"x": 30, "w": 200, "floor": 330, "gate_w": 80},
+		"tank2": {"x": 490, "w": 200, "floor": 330, "gate_w": 80},
+		"goal": Rect2(420, 1000, 292, 300),
+		"traps": [Rect2(8, 1060, 220, 240)],
+		"cups": [{"rect": Rect2(250, 660, 140, 150), "need": 0.15, "door": [Vector2(420, 1000), Vector2(712, 1000)]}],
+		"ink": 850,
+		"solution": [[Vector2(12, 470), Vector2(297, 644)], [Vector2(200, 880), Vector2(449, 1013)]],
+	},
+	{
+		"id": "4-8", "name": "Wheel into cup",
+		"hint": "Let the wheel throw water into the cup",
+		"count": 1300,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1000, 300, 300),
+		"traps": [Rect2(330, 1060, 382, 240)],
+		"cups": [{"rect": Rect2(470, 640, 150, 160), "need": 0.1, "door": [Vector2(8, 1000), Vector2(308, 1000)]}],
+		"movers": [{"wheel": Vector2(220, 620), "r": 90, "arms": 3, "speed": 1.8}],
+		"ink": 650,
+		"solution": [[Vector2(712, 880), Vector2(250, 990)]],
+	},
+	{
+		"id": "4-9", "name": "Sliding sands",
+		"hint": "The ring needs water from the left tank",
+		"count": 1400,
+		"tank": {"x": 30, "w": 200, "floor": 330, "gate_w": 80},
+		"tank2": {"x": 490, "w": 200, "floor": 330, "gate_w": 80},
+		"goal": Rect2(8, 1000, 340, 300),
+		"walls": [[Vector2(300, 860), Vector2(727, 760)]],
+		"traps": [Rect2(380, 1060, 332, 240)],
+		"markers": [Vector2(430, 700)],
+		"movers": [{"slider": [Vector2(294, 760), Vector2(294, 868)], "move": Vector2(0, -150), "period": 5.0}],
+		"ink": 500,
+		"solution": [[Vector2(12, 513), Vector2(380, 532)]],
+	},
+	{
+		"id": "4-10", "name": "Oasis",
+		"hint": "Two taps, a cup, a key and a ring. The last pour of the dunes",
+		"count": 1800,
+		"tank": {"x": 30, "w": 220, "floor": 340, "gate_w": 90},
+		"tank2": {"x": 470, "w": 220, "floor": 340, "gate_w": 90},
+		"goal": Rect2(200, 990, 320, 310),
+		"traps": [Rect2(8, 1080, 170, 220), Rect2(542, 1080, 170, 220)],
+		"markers": [Vector2(400, 580)],
+		"cups": [{"rect": Rect2(40, 640, 140, 150), "need": 0.12}],
+		"keys": [{"at": Vector2(600, 720), "door": [Vector2(200, 990), Vector2(520, 990)]}],
+		"ink": 1300,
+		"solution": [[Vector2(144, 481), Vector2(377, 544)], [Vector2(12, 860), Vector2(330, 960)], [Vector2(708, 820), Vector2(379, 983)]],
+	},
 ]
 
 
@@ -445,39 +574,27 @@ static func index_of(id: String) -> int:
 static func build(lv: Dictionary) -> Dictionary:
 	var g := {}
 	var walls: Array = [] # [a, b]
-	var t: Dictionary = lv.tank
-	var x0: float = t.x
-	var x1: float = t.x + t.w
-	var fl: float = t.floor
-	var gw: float = t.gate_w
-	var gcx: float = t.get("gate_cx", (x0 + x1) * 0.5)
-	var ga := gcx - gw * 0.5
-	var gb := gcx + gw * 0.5
-	# Level rule 1: a funnel floor sloping down to the gate, so nothing is left on a ledge.
-	var fh := maxf(ga - x0, x1 - gb) * 0.72
-	var gy := fl + fh
-	# Tank height is set from the amount of water, so every tank starts about
-	# three-quarters full (settled water takes ~30 px^2 per particle).
+	# Start tanks: one, or two ("tank2") that pour at the same time and share the water.
 	var n_water := int(lv.get("count", 1500))
-	var funnel_area: float = (t.w + gw) * 0.5 * fh
-	var need := n_water * 30.0 * 1.25
-	var top: float = fl - maxf(100.0, (need - funnel_area) / (t.w - 2 * WALL_R))
-	g.tank_top = top
-	walls.append([Vector2(x0, top), Vector2(x0, fl)])
-	walls.append([Vector2(x1, top), Vector2(x1, fl)])
-	walls.append([Vector2(x0, fl), Vector2(ga, gy)])
-	walls.append([Vector2(x1, fl), Vector2(gb, gy)])
-	g.gate = [Vector2(ga, gy), Vector2(gb, gy)]
-	g.gate_y = gy
-	g.tank_poly = PackedVector2Array([Vector2(x0, top), Vector2(x1, top), Vector2(x1, fl), Vector2(gb, gy), Vector2(ga, gy), Vector2(x0, fl)])
-	# You can't draw inside the start tank (or on its walls), but you can draw
-	# anywhere around it.
-	g.tank_block = Geometry2D.offset_polygon(g.tank_poly, WALL_R + LINE_R + 2.0)[0]
-	g.tank_outline = PackedVector2Array([Vector2(x0, top), Vector2(x0, fl), Vector2(ga, gy)])
-	g.tank_outline2 = PackedVector2Array([Vector2(x1, top), Vector2(x1, fl), Vector2(gb, gy)])
-	g.spawn = Rect2(x0 + 10, top + 6, t.w - 20, fl - top - 6)
-	# Anything above the gate (and inside the tank's width) still counts as in the tank.
-	g.tank_rect = Rect2(x0 - 4, top - 400, t.w + 8, gy - 3 - (top - 400))
+	var defs: Array = [lv.tank]
+	if lv.has("tank2"):
+		defs.append(lv.tank2)
+	g.tanks = []
+	for k in defs.size():
+		var share := n_water / defs.size() + (n_water % defs.size() if k == 0 else 0)
+		var tk := _make_tank(defs[k], share)
+		walls.append_array(tk.walls)
+		g.tanks.append(tk)
+	var t0: Dictionary = g.tanks[0]
+	g.tank_top = t0.top
+	g.gate = t0.gate
+	g.gate_y = t0.gate_y
+	g.tank_poly = t0.poly
+	g.tank_block = t0.block
+	g.tank_outline = t0.outline
+	g.tank_outline2 = t0.outline2
+	g.spawn = t0.spawn
+	g.tank_rect = t0.rect
 	# Goal tank (level rule 3: it holds 100%, and the count area reaches its floor).
 	var gr: Rect2 = lv.goal
 	walls.append([gr.position, Vector2(gr.position.x, gr.end.y)])
@@ -509,6 +626,14 @@ static func build(lv: Dictionary) -> Dictionary:
 	g.door_open = []
 	for k in g.keys:
 		g.door_open.append(false)
+	# Cups: fill one to its line and its floor opens (and its linked door, if any).
+	g.cups = lv.get("cups", [])
+	g.cup_open = []
+	for c in g.cups:
+		var cr: Rect2 = c.rect
+		walls.append([cr.position, Vector2(cr.position.x, cr.end.y)])
+		walls.append([Vector2(cr.end.x, cr.position.y), cr.end])
+		g.cup_open.append(false)
 	# Moving parts. Their clock (g.t, seconds) starts when the gate opens. You
 	# can't draw where they move, so a drawn line never cuts through one.
 	g.movers = lv.get("movers", [])
@@ -526,6 +651,67 @@ static func build(lv: Dictionary) -> Dictionary:
 	g.stars = lv.get("stars", [50, 80, 95])
 	g.count = int(lv.get("count", 1500))
 	return g
+
+
+## One start tank: walls, gate and the areas used for spawning, drawing and
+## checking it has drained.
+static func _make_tank(t: Dictionary, n_water: int) -> Dictionary:
+	var tk := {}
+	var x0: float = t.x
+	var x1: float = t.x + t.w
+	var fl: float = t.floor
+	var gw: float = t.gate_w
+	var gcx: float = t.get("gate_cx", (x0 + x1) * 0.5)
+	var ga := gcx - gw * 0.5
+	var gb := gcx + gw * 0.5
+	# Level rule 1: a funnel floor sloping down to the gate, so nothing is left on a ledge.
+	var fh := maxf(ga - x0, x1 - gb) * 0.72
+	var gy := fl + fh
+	# Tank height is set from the amount of water, so every tank starts about
+	# three-quarters full (settled water takes ~30 px^2 per particle).
+	var funnel_area: float = (t.w + gw) * 0.5 * fh
+	var need := n_water * 30.0 * 1.25
+	var top: float = fl - maxf(100.0, (need - funnel_area) / (t.w - 2 * WALL_R))
+	tk.top = top
+	tk.count = n_water
+	tk.walls = [
+		[Vector2(x0, top), Vector2(x0, fl)],
+		[Vector2(x1, top), Vector2(x1, fl)],
+		[Vector2(x0, fl), Vector2(ga, gy)],
+		[Vector2(x1, fl), Vector2(gb, gy)],
+	]
+	tk.gate = [Vector2(ga, gy), Vector2(gb, gy)]
+	tk.gate_y = gy
+	tk.poly = PackedVector2Array([Vector2(x0, top), Vector2(x1, top), Vector2(x1, fl), Vector2(gb, gy), Vector2(ga, gy), Vector2(x0, fl)])
+	# You can't draw inside the start tank (or on its walls), but you can draw
+	# anywhere around it.
+	tk.block = Geometry2D.offset_polygon(tk.poly, WALL_R + LINE_R + 2.0)[0]
+	tk.outline = PackedVector2Array([Vector2(x0, top), Vector2(x0, fl), Vector2(ga, gy)])
+	tk.outline2 = PackedVector2Array([Vector2(x1, top), Vector2(x1, fl), Vector2(gb, gy)])
+	tk.spawn = Rect2(x0 + 10, top + 6, t.w - 20, fl - top - 6)
+	# Anything above the gate (and inside the tank's width) still counts as in the tank.
+	tk.rect = Rect2(x0 - 4, top - 400, t.w + 8, gy - 3 - (top - 400))
+	return tk
+
+
+## Fills the start tank(s) with the level's water.
+static func fill_tanks(sim: Node2D, g: Dictionary) -> void:
+	if g.tanks.size() == 1:
+		sim.reset(g.count, g.spawn)
+		return
+	var pts := PackedVector2Array()
+	for tk in g.tanks:
+		sim.reset(tk.count, tk.spawn)
+		pts.append_array(sim.get_positions())
+	sim.set_positions(pts)
+
+
+## Water still in the start tank(s).
+static func in_tanks(sim: Node2D, g: Dictionary) -> int:
+	var n := 0
+	for tk in g.tanks:
+		n += sim.count_in_rect(tk.rect)
+	return n
 
 
 ## Everything FluidSim collides with: fixed parts plus moving parts at g.t.
@@ -560,6 +746,17 @@ static func mover_segments(g: Dictionary) -> Array:
 	return out
 
 
+## Seconds the water must stay still before the score is taken. A sliding door
+## can hold water back for most of its cycle, so with moving parts we wait a
+## whole cycle of the slowest one.
+static func calm_needed(g: Dictionary) -> float:
+	var t := 1.5
+	for m in g.movers:
+		if m.has("slider"):
+			t = maxf(t, float(m.period) + 0.5)
+	return t
+
+
 ## Sim markers: the gold rings, then the key rings.
 static func sim_markers(g: Dictionary) -> Array:
 	var c := PackedVector2Array(g.markers)
@@ -586,6 +783,21 @@ static func update_doors(g: Dictionary, counts: PackedInt32Array) -> Array:
 	return opened
 
 
+## How full each cup must be (share of the level's water) before it opens.
+static func cup_need(g: Dictionary, k: int) -> int:
+	return int(ceilf(float(g.cups[k].get("need", 0.15)) * g.count))
+
+
+## Opens cups that hold enough water. Returns the indices that opened just now.
+static func update_cups(g: Dictionary, sim: Node2D) -> Array:
+	var opened := []
+	for k in g.cups.size():
+		if not g.cup_open[k] and sim.count_in_rect(g.cups[k].rect) >= cup_need(g, k):
+			g.cup_open[k] = true
+			opened.append(k)
+	return opened
+
+
 ## Fixed walls, gate, closed doors, pegs and drawn lines, packed for FluidSim.
 static func static_segments(g: Dictionary, lines: Array, gate_open: bool) -> Array:
 	var pts := PackedVector2Array()
@@ -593,13 +805,21 @@ static func static_segments(g: Dictionary, lines: Array, gate_open: bool) -> Arr
 	for w in g.walls:
 		pts.append(w[0]); pts.append(w[1]); radii.append(WALL_R)
 	if not gate_open:
-		pts.append(g.gate[0]); pts.append(g.gate[1]); radii.append(WALL_R)
+		for tk in g.tanks:
+			pts.append(tk.gate[0]); pts.append(tk.gate[1]); radii.append(WALL_R)
 	for p in g.pegs:
 		pts.append(p); pts.append(p); radii.append(PEG_R)
 	for k in g.keys.size():
 		if not g.door_open[k]:
 			var d: Array = g.keys[k].door
 			pts.append(d[0]); pts.append(d[1]); radii.append(WALL_R)
+	for k in g.cups.size():
+		if not g.cup_open[k]:
+			var cr: Rect2 = g.cups[k].rect
+			pts.append(Vector2(cr.position.x, cr.end.y)); pts.append(cr.end); radii.append(WALL_R)
+			if g.cups[k].has("door"):
+				var d: Array = g.cups[k].door
+				pts.append(d[0]); pts.append(d[1]); radii.append(WALL_R)
 	for l in lines:
 		if l.size() == 1:
 			pts.append(l[0]); pts.append(l[0]); radii.append(LINE_R)
@@ -664,7 +884,10 @@ static func blocked_point(g: Dictionary, p: Vector2) -> bool:
 	for c in g.nodraw_circles:
 		if p.distance_to(c[0]) < float(c[1]) + LINE_R:
 			return true
-	return Geometry2D.is_point_in_polygon(p, g.tank_block)
+	for tk in g.tanks:
+		if Geometry2D.is_point_in_polygon(p, tk.block):
+			return true
+	return false
 
 
 static func line_length(l: PackedVector2Array) -> float:
