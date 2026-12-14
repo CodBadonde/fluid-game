@@ -10,7 +10,7 @@ extends SceneTree
 ## If any gets a star, the piece can be skipped (or a key or cup sits on the
 ## natural path) and the level prints SKIPPABLE. Wind can be a hazard, so in a
 ## windy level those lines are replayed with the wind blowing too: the wind
-## matters if they lose stars. Levels with only World 1
+## matters if they lose stars, or if still air can't reach 3 stars at all. Levels with only World 1
 ## pieces are left out. A search can miss a clever route, so passing isn't
 ## proof; failing is.
 
@@ -34,13 +34,28 @@ func _initialize() -> void:
 		var res := _check(g)
 		var skippable: bool = res.stars > 0
 		var note := ""
-		# Wind can be a hazard rather than a tool: then it matters if the best
-		# still-air lines lose stars once it blows.
-		if skippable and not g.wind.is_empty():
+		# Wind can be a tool or a hazard. As a tool it matters if still air can't
+		# reach 3 stars; as a hazard it matters if the best still-air lines lose
+		# stars once it blows.
+		if skippable and not g.wind.is_empty() and res.stars < 3:
+			skippable = false
+			note = "(still air can't reach 3 stars)"
+		elif skippable and not g.wind.is_empty():
 			var r: Dictionary = RC.run_level(g, res.lines)
 			var st := Levels.stars_for(g, r.pct, r.markers_ok)
 			note = "(with wind: %.1f%%, %d stars)" % [r.pct, st]
 			skippable = st >= res.stars
+			# The simplest still-air answer (no lines at all) counts too.
+			if skippable:
+				g.frozen = true
+				var r0: Dictionary = RC.run_level(g, [])
+				var s0 := Levels.stars_for(g, r0.pct, r0.markers_ok)
+				g.frozen = false
+				var r1: Dictionary = RC.run_level(g, [])
+				var s1 := Levels.stars_for(g, r1.pct, r1.markers_ok)
+				if s0 == 3 and s1 < 3:
+					skippable = false
+					note += " (no lines: %d stars in still air, %d in wind)" % [s0, s1]
 		var flag := "SKIPPABLE" if skippable else "ok"
 		if skippable:
 			bad += 1

@@ -105,7 +105,8 @@ It must end with `ALL LEVELS PASS`.
   A piece must sit where the obvious ramp can't avoid it, or the goal must be locked
   until it's used. Keys sit off the natural path. Check with
   `tools/skip_check.gd -- <ids>`, which must print ALL NEED THEIR PIECES (trap-only
-  levels are left out: a trap is meant to be avoided).
+  levels are left out: a trap is meant to be avoided). `tools/clip.gd -- <ids>` pulls
+  solution ends back out of no-draw areas (a tipper's swing is bigger than it looks).
 - **Edge seal makes cups:** a line that slopes down towards a side edge and ends within
   140 px of it gets carried to the edge, which makes a cup that holds water. Lay out
   levels so the natural line doesn't run downhill into a side edge.
@@ -134,11 +135,16 @@ It must end with `ALL LEVELS PASS`.
   flies over it; give a goal lid a short wall on any side where a trap waits, or water
   resting on the lid spreads off into the trap; shelves must slope towards their hole.
 - **World 6 Storm:** *wind* from 6-1 (sideways gravity, `wind` in the level data). It blows
-  only while there's water in the start tank, then dies down so the water can settle
-  before scoring. Steady from 6-1, *gusts* that come and go from 6-4, *turning wind* that
-  swings side to side from 6-7. Faint streaks with arrow heads drift the way it blows,
-  showing the coming wind before the pour. Wind changes `sim.gravity_px`; reset it to
-  `Levels.GRAVITY` on Retry.
+  while there's water in the start tank and for `WIND_LINGER` (2.5 s) after, so the end of
+  the stream is carried too, then dies down so the water can settle before scoring.
+  Steady from 6-1, *gusts* that come and go from 6-9, *turning wind* that swings side to
+  side from 6-13. Faint streaks with arrow heads drift the way it blows, showing the
+  coming wind before the pour. Wind changes `sim.gravity_px`; reset it to
+  `Levels.GRAVITY` on Retry. Wind is a tool (carrying water over a no-draw gap to a goal,
+  bucket or key) or a hazard (blowing the obvious stream into a trap); `skip_check`
+  tests both. Water launched off a line end flies about 200 px by itself, so a gap the
+  wind must cross needs to be wider than that. Wind stronger than about half of gravity
+  (0.12) pushes water back up a line shallower than about 26 degrees.
 - Lines just under a gate that block the stream make it fountain up high. Let the
   stream fall onto a line at a shallow angle, or further down.
 - With sliding doors in a level, the score waits for the water to stay still for a
