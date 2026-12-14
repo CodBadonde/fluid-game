@@ -78,12 +78,12 @@ It must end with `ALL LEVELS PASS`.
 
 ## Worlds and mechanics (built 13-14 Dec 2026, for Conor's review)
 
-- 10 levels per world (`Levels.LEVELS_PER_WORLD`). Level ids are `<world>-<n>`. Each
+- 20 levels per world (`Levels.LEVELS_PER_WORLD`; Conor chose 6 worlds of 20 on 14 Dec 2026). Level ids are `<world>-<n>`. Each
   world swaps only its two background tones and its scene (`Scenery`, by world index:
   meadow, coast, mountains, dunes; World 5 reuses meadow until it has its own) and has its own music.
 - **World 1 Spring:** lines, walls, gold rings, pegs, no-draw zones.
 - **World 2 Coast (free tier with World 1):** *traps* (striped open tanks with a cross
-  badge: water that lands in them is lost) from 2-1, and *key rings* from 2-4 (a gold
+  badge: water that lands in them is lost) from 2-1, and *key rings* from 2-9 (a gold
   ring with a key drawn in it; once 10% of the water has passed through, its door, a
   wall with gold studs and a padlock, slides open). A dotted line links each key to
   its door. Keys don't count towards stars; they just open the way.
@@ -93,10 +93,17 @@ It must end with `ALL LEVELS PASS`.
   Retry plays out exactly the same and a slow phone sees the same pour, just slower.
   Their whole path is a no-draw area (hatched rect for sliders, a circle with arrows for
   wheels), so a drawn line never crosses a moving part.
-- Pacing (Cut the Rope / Happy Glass style): a new idea is shown alone on an easy level
-  with a hint (2-1, 2-4, 3-1, 3-4), practised for two or three levels, mixed with older
-  ideas, a "breather" level after a hard one (3-3), and a capstone with more water at
-  10 (2-10 High tide, 3-10 Summit).
+- Pacing (Cut the Rope / Happy Glass style), for 20 levels: 1-3 teach piece A with a
+  hint, 4-7 practise it, 8 a breather, 9-11 teach piece B, 12-15 practise and combine,
+  16 a breather, 17-19 mix everything, 20 a capstone with more water (2-20 High tide).
+- **Every piece must matter (Conor's playtest, 14 Dec 2026: "I just drew around them").**
+  A piece must sit where the obvious ramp can't avoid it, or the goal must be locked
+  until it's used. Keys sit off the natural path. Check with
+  `tools/skip_check.gd -- <ids>`, which must print ALL NEED THEIR PIECES (trap-only
+  levels are left out: a trap is meant to be avoided).
+- **Edge seal makes cups:** a line that slopes down towards a side edge and ends within
+  140 px of it gets carried to the edge, which makes a cup that holds water. Lay out
+  levels so the natural line doesn't run downhill into a side edge.
 - **World 4 Dunes:** *cups* from 4-1 (an open cup with a dashed gold fill line;
   fill it to the line and its floor slides open, along with its linked door if it
   has one) and *two start tanks* from 4-4 (they open together and share the water).
