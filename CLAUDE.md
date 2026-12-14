@@ -64,6 +64,10 @@ It must end with `ALL LEVELS PASS`.
   amount of water (about three-quarters full), so only set its x, width, floor and gate.
 - `tools/solve.gd` nudges a level's solution lines to find a better score:
   `godot --headless --path game -s res://tools/solve.gd -- 1-6 80`
+- `tools/try.gd` scores candidate lines for one level; `tools/robust.gd` replays each
+  solution with every point nudged a few pixels and flags levels whose score collapses
+  ("FIDDLY"). Players never draw the exact line, so keep every level forgiving.
+- `tools/world_shots.gd` screenshots level select for each world.
 - `tools/level_shots.gd` and `tools/ui_shots.gd` save screenshots (need a display, e.g.
   `xvfb-run ... --rendering-driver opengl3`).
 - Water splashes back up a ramp and runs down the screen edges. Put a ramp's high end
