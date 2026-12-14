@@ -27,6 +27,7 @@ const CAR_SETTLE := 0.8 # a filled car sets off once no water has arrived for th
 const CASING_GAP := 16.0 # a wheel's casing sits this far outside its arm tips
 const GRAVITY := Vector2(0, 0.25) # FluidSim's gravity, px per step squared
 const WIND_RAMP := 0.004 # how fast the wind rises and falls (per sim step)
+const WIND_LINGER := 2.5 # seconds the wind keeps blowing after the tanks are empty
 const SEESAW_MAX := 0.35 # a seesaw's lean either way (radians, about 20 degrees)
 const SEESAW_RATE := 0.02 # how fast a seesaw swings (radians per sim step), slow so it never flings water
 
@@ -70,13 +71,14 @@ const WORLDS := [
 #   movers [...]            moving parts, timed from the moment the gate opens:
 #       {slider: [a, b], move: Vector2, period: s}  a bar that glides to +move and back
 #       {wheel: centre, r, arms, speed (rad/s, + is clockwise), angle}  spinning arms
-#       {tipper: centre, w, h, need, dir (+1 tips right, -1 left)}  a bucket that
-#           tips over once it holds `need` of the water
+#       {tipper: centre, w, h, need, dir (+1 tips right, -1 left), door?}  a bucket that
+#           tips over once it holds `need` of the water (and opens its door, if any)
 #       {car: start centre, to: end centre, w, h, need}  a cable car: a bucket on
 #           a cable that sets off once it holds `need` of the water (default 0.15),
 #           opens its floor at the far end, then comes back for more
 #       {seesaw: pivot, len (half length), tilt (-1 starts left end down, +1 right),
-#           max (lean, radians)}  a plank that leans to the side with more water
+#           max (lean, radians), door?, side?}  a plank that leans to the side with more
+#           water; its door is open while it leans down on `side` (+1 right, -1 left)
 #   wind {x, mode, period}  wind while the tanks pour: x is the sideways push
 #                           (0.06 is strong; + blows right); mode "steady",
 #                           "gust" (comes and goes) or "swing" (changes side)
@@ -1025,80 +1027,40 @@ const LIST := [
 	# New: tippers (5-1), seesaws (5-4).
 	{
 		"id": "5-1", "name": "Tip the bucket",
-		"hint": "Fill the bucket to the line and it tips over",
+		"hint": "Fill the bucket to the line. It tips over and unlocks the goal",
 		"count": 1100,
 		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
-		"goal": Rect2(340, 1000, 372, 300),
-		"traps": [Rect2(8, 1060, 300, 240)],
-		"movers": [{"tipper": Vector2(430, 680), "w": 120, "h": 120, "need": 0.25, "dir": 1}],
+		"goal": Rect2(320, 1000, 392, 300),
+		"traps": [Rect2(8, 1060, 290, 240)],
+		"movers": [{"tipper": Vector2(440, 660), "w": 120, "h": 120, "need": 0.25, "dir": 1, "door": [Vector2(320, 1000), Vector2(712, 1000)]}],
 		"ink": 1000,
-		"guide": [[Vector2(12, 440), Vector2(340, 540)]],
-		"solution": [[Vector2(12, 440), Vector2(340, 540)]],
+		"guide": [[Vector2(12, 440), Vector2(386, 568)]],
+		"solution": [[Vector2(12, 440), Vector2(386, 568)]],
 	},
 	{
 		"id": "5-2", "name": "Splash ring",
-		"hint": "A tipping bucket throws its water to one side",
+		"hint": "A tipping bucket throws its water to one side. Aim it at the ring",
 		"count": 1150,
-		"tank": {"x": 420, "w": 240, "floor": 330, "gate_w": 90},
+		"tank": {"x": 440, "w": 240, "floor": 330, "gate_w": 90},
 		"goal": Rect2(8, 1000, 400, 300),
 		"traps": [Rect2(436, 1060, 276, 240)],
-		"markers": [Vector2(100, 800)],
-		"movers": [{"tipper": Vector2(280, 700), "w": 120, "h": 120, "need": 0.2, "dir": -1}],
+		"markers": [Vector2(70, 760)],
+		"movers": [{"tipper": Vector2(280, 700), "w": 120, "h": 120, "need": 0.2, "dir": -1, "door": [Vector2(8, 1000), Vector2(408, 1000)]}],
 		"ink": 700,
-		"solution": [[Vector2(708, 450), Vector2(360, 560)]],
+		"solution": [[Vector2(708, 450), Vector2(333, 606)]],
 	},
 	{
 		"id": "5-3", "name": "Bucket chain",
-		"hint": "One bucket tips into the next. Then catch the rest",
+		"hint": "The top bucket unlocks the bottom one, and the bottom one unlocks the goal",
 		"count": 1200,
 		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
-		"goal": Rect2(300, 1000, 412, 300),
-		"traps": [Rect2(8, 1060, 270, 240)],
-		"movers": [
-			{"tipper": Vector2(230, 600), "w": 110, "h": 110, "need": 0.2, "dir": 1},
-			{"tipper": Vector2(420, 800), "w": 120, "h": 120, "need": 0.1, "dir": 1},
-		],
+		"goal": Rect2(8, 1040, 704, 260),
+		"movers": [{"tipper": Vector2(400, 560), "w": 110, "h": 110, "need": 0.2, "dir": 1, "door": [Vector2(592, 740), Vector2(712, 740)]}, {"tipper": Vector2(652, 800), "w": 120, "h": 110, "need": 0.1, "dir": -1, "door": [Vector2(8, 1040), Vector2(712, 1040)]}],
 		"ink": 700,
-		"solution": [[Vector2(12, 430), Vector2(160, 500)], [Vector2(12, 760), Vector2(300, 930)]],
+		"solution": [[Vector2(12, 418), Vector2(342, 473)]],
 	},
 	{
-		"id": "5-4", "name": "Seesaw",
-		"hint": "The plank leans to the side the water lands on",
-		"count": 1150,
-		"tank": {"x": 420, "w": 240, "floor": 330, "gate_w": 90},
-		"goal": Rect2(8, 1000, 300, 300),
-		"traps": [Rect2(412, 1060, 300, 240)],
-		"movers": [{"seesaw": Vector2(360, 760), "len": 170, "tilt": 1}],
-		"ink": 900,
-		"guide": [[Vector2(708, 470), Vector2(260, 640)]],
-		"solution": [[Vector2(708, 470), Vector2(260, 640)]],
-	},
-	{
-		"id": "5-5", "name": "Tip the balance",
-		"hint": "Land the water on the high end",
-		"count": 1200,
-		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
-		"goal": Rect2(412, 1000, 300, 300),
-		"traps": [Rect2(8, 1060, 300, 240)],
-		"markers": [Vector2(610, 810)],
-		"movers": [{"seesaw": Vector2(400, 720), "len": 180, "tilt": -1}],
-		"ink": 560,
-		"solution": [[Vector2(12, 450), Vector2(330, 560), Vector2(380, 600)]],
-	},
-	{
-		"id": "5-6", "name": "Heavy side",
-		"hint": "Two taps, one plank. The heavier side wins",
-		"count": 1300,
-		"tank": {"x": 30, "w": 200, "floor": 330, "gate_w": 80},
-		"tank2": {"x": 490, "w": 200, "floor": 330, "gate_w": 80},
-		"goal": Rect2(412, 1000, 300, 300),
-		"traps": [Rect2(8, 1060, 300, 240)],
-		"movers": [{"seesaw": Vector2(360, 780), "len": 260, "tilt": -1}],
-		"ink": 650,
-		"solution": [[Vector2(12, 470), Vector2(440, 640)]],
-	},
-	{
-		"id": "5-7", "name": "Rain gauge",
+		"id": "5-4", "name": "Rain gauge",
 		"hint": "The bucket's splash can open a door",
 		"count": 1250,
 		"tank": {"x": 440, "w": 240, "floor": 330, "gate_w": 90},
@@ -1110,36 +1072,165 @@ const LIST := [
 		"solution": [[Vector2(708, 460), Vector2(520, 560)], [Vector2(600, 800), Vector2(300, 950)]],
 	},
 	{
-		"id": "5-8", "name": "Plank to bucket",
+		"id": "5-5", "name": "Across the gap",
+		"hint": "The bucket is far away. Get the water there",
+		"count": 1200,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1000, 704, 300),
+		"movers": [{"tipper": Vector2(652, 640), "w": 120, "h": 120, "need": 0.25, "dir": -1, "door": [Vector2(8, 1000), Vector2(712, 1000)]}],
+		"ink": 800,
+		"solution": [[Vector2(12, 440), Vector2(478, 542)]],
+	},
+	{
+		"id": "5-6", "name": "Ring on the way",
+		"hint": "Pass the ring, then fill the bucket",
+		"count": 1250,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1040, 704, 260),
+		"markers": [Vector2(595, 715)],
+		"movers": [{"tipper": Vector2(68, 900), "w": 120, "h": 100, "need": 0.2, "dir": 1, "door": [Vector2(8, 1040), Vector2(712, 1040)]}],
+		"ink": 1100,
+		"solution": [[Vector2(12, 440), Vector2(560, 640)], [Vector2(712, 720), Vector2(242, 814)]],
+	},
+	{
+		"id": "5-7", "name": "Pegs and pail",
+		"hint": "Lead the water past the pegs and into the bucket",
+		"count": 1250,
+		"tank": {"x": 440, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1020, 704, 280),
+		"pegs": [Vector2(470, 540), Vector2(540, 540), Vector2(610, 540), Vector2(505, 610), Vector2(575, 610), Vector2(645, 610), Vector2(470, 680), Vector2(540, 680), Vector2(610, 680)],
+		"movers": [{"tipper": Vector2(68, 700), "w": 120, "h": 120, "need": 0.25, "dir": 1, "door": [Vector2(8, 1020), Vector2(712, 1020)]}],
+		"ink": 800,
+		"solution": [[Vector2(708, 440), Vector2(215, 590)]],
+	},
+	{
+		"id": "5-8", "name": "Big bucket",
+		"hint": "A big bucket and plenty of ink. Take a breather",
+		"count": 1200,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1000, 704, 300),
+		"movers": [{"tipper": Vector2(460, 640), "w": 180, "h": 130, "need": 0.2, "dir": 1, "door": [Vector2(8, 1000), Vector2(712, 1000)]}],
+		"ink": 1100,
+		"solution": [[Vector2(51, 474), Vector2(363, 552)]],
+	},
+	{
+		"id": "5-9", "name": "Seesaw",
+		"hint": "The plank leans to the side the water lands on. Lean it towards the door",
+		"count": 1150,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(400, 1020, 312, 280),
+		"traps": [Rect2(8, 1060, 360, 240)],
+		"movers": [{"seesaw": Vector2(360, 820), "len": 180, "tilt": -1, "side": 1, "door": [Vector2(400, 1020), Vector2(712, 1020)]}],
+		"ink": 900,
+		"guide": [[Vector2(12, 440), Vector2(470, 700)]],
+		"solution": [[Vector2(12, 440), Vector2(470, 700)]],
+	},
+	{
+		"id": "5-10", "name": "Tip the balance",
+		"hint": "Land the water on the high end",
+		"count": 1200,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(412, 1000, 300, 300),
+		"traps": [Rect2(8, 1060, 300, 240)],
+		"markers": [Vector2(610, 810)],
+		"movers": [{"seesaw": Vector2(400, 720), "len": 180, "tilt": -1}],
+		"ink": 560,
+		"solution": [[Vector2(12, 450), Vector2(330, 560), Vector2(380, 600)]],
+	},
+	{
+		"id": "5-11", "name": "Lean left",
+		"hint": "This time the door is on the left",
+		"count": 1150,
+		"tank": {"x": 440, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1020, 320, 280),
+		"traps": [Rect2(352, 1060, 360, 240)],
+		"movers": [{"seesaw": Vector2(360, 820), "len": 180, "tilt": 1, "side": -1, "door": [Vector2(8, 1020), Vector2(328, 1020)]}],
+		"ink": 900,
+		"solution": [[Vector2(708, 440), Vector2(250, 700)]],
+	},
+	{
+		"id": "5-12", "name": "Heavy side",
+		"hint": "Two taps, one plank. Make the right side heavier",
+		"count": 1300,
+		"tank": {"x": 30, "w": 200, "floor": 330, "gate_w": 80},
+		"tank2": {"x": 490, "w": 200, "floor": 330, "gate_w": 80},
+		"goal": Rect2(412, 1000, 300, 300),
+		"traps": [Rect2(8, 1060, 300, 240)],
+		"movers": [{"seesaw": Vector2(360, 780), "len": 260, "tilt": -1, "side": 1, "door": [Vector2(412, 1000), Vector2(712, 1000)]}],
+		"ink": 650,
+		"solution": [[Vector2(12, 470), Vector2(440, 640)]],
+	},
+	{
+		"id": "5-13", "name": "Plank to bucket",
 		"hint": "Keep the plank leaning towards the bucket",
 		"count": 1300,
 		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
-		"goal": Rect2(330, 1000, 382, 300),
-		"traps": [Rect2(8, 1060, 300, 240)],
-		"movers": [
-			{"seesaw": Vector2(380, 720), "len": 170, "tilt": 1},
-			{"tipper": Vector2(520, 860), "w": 100, "h": 110, "need": 0.08, "dir": 1},
-		],
+		"goal": Rect2(8, 1040, 704, 260),
+		"movers": [{"seesaw": Vector2(380, 720), "len": 170, "tilt": 1}, {"tipper": Vector2(657, 870), "w": 110, "h": 110, "need": 0.12, "dir": -1, "door": [Vector2(8, 1040), Vector2(712, 1040)]}],
 		"ink": 660,
 		"solution": [[Vector2(12, 450), Vector2(350, 560), Vector2(470, 620)]],
 	},
 	{
-		"id": "5-9", "name": "Mill wheel",
-		"hint": "The bucket feeds the wheel",
-		"count": 1400,
+		"id": "5-14", "name": "Plank lid",
+		"hint": "The bucket opens once the plank leans its way",
+		"count": 1250,
 		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
-		"goal": Rect2(420, 1000, 292, 300),
-		"traps": [Rect2(8, 1060, 380, 240)],
-		"markers": [Vector2(640, 760)],
-		"movers": [
-			{"tipper": Vector2(330, 600), "w": 110, "h": 110, "need": 0.15, "dir": 1},
-			{"wheel": Vector2(500, 820), "r": 80, "arms": 3, "speed": 1.6},
-		],
-		"ink": 900,
-		"solution": [[Vector2(12, 440), Vector2(240, 520)], [Vector2(12, 800), Vector2(400, 975)]],
+		"goal": Rect2(8, 1040, 704, 260),
+		"movers": [{"seesaw": Vector2(470, 680), "len": 150, "tilt": -1, "side": 1, "door": [Vector2(592, 800), Vector2(712, 800)]}, {"tipper": Vector2(652, 860), "w": 120, "h": 120, "need": 0.15, "dir": -1, "door": [Vector2(8, 1040), Vector2(712, 1040)]}],
+		"ink": 800,
+		"solution": [[Vector2(12, 440), Vector2(510, 600)]],
 	},
 	{
-		"id": "5-10", "name": "Old mill",
+		"id": "5-15", "name": "Bucket relay",
+		"hint": "The top bucket opens the bottom one. Mind the ring",
+		"count": 1250,
+		"tank": {"x": 440, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1040, 560, 260),
+		"traps": [Rect2(596, 1080, 116, 220)],
+		"markers": [Vector2(65, 735)],
+		"walls": [[Vector2(568, 1040), Vector2(568, 980)]],
+		"movers": [{"tipper": Vector2(330, 560), "w": 110, "h": 110, "need": 0.15, "dir": -1, "door": [Vector2(8, 790), Vector2(128, 790)]}, {"tipper": Vector2(68, 850), "w": 120, "h": 120, "need": 0.12, "dir": 1, "door": [Vector2(8, 1040), Vector2(568, 1040)]}],
+		"ink": 600,
+		"solution": [[Vector2(712, 460), Vector2(427, 524)]],
+	},
+	{
+		"id": "5-16", "name": "Easy lean",
+		"hint": "Lots of ink. Lean the plank and relax",
+		"count": 1200,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(300, 1040, 412, 260),
+		"traps": [Rect2(8, 1080, 270, 220)],
+		"movers": [{"seesaw": Vector2(300, 820), "len": 200, "tilt": -1, "side": 1, "door": [Vector2(300, 1040), Vector2(712, 1040)]}],
+		"ink": 1200,
+		"solution": [[Vector2(12, 440), Vector2(440, 700)]],
+	},
+	{
+		"id": "5-17", "name": "Two planks",
+		"hint": "The top plank opens the shelf. The bottom one opens the goal",
+		"count": 1250,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1060, 400, 240),
+		"traps": [Rect2(560, 1080, 152, 220)],
+		"walls": [[Vector2(0, 720), Vector2(420, 820)], [Vector2(520, 820), Vector2(720, 740)], [Vector2(408, 1060), Vector2(408, 1000)]],
+		"movers": [{"seesaw": Vector2(250, 640), "len": 150, "tilt": -1, "side": 1, "door": [Vector2(420, 820), Vector2(520, 820)]}, {"seesaw": Vector2(540, 920), "len": 180, "tilt": 1, "side": -1, "door": [Vector2(8, 1060), Vector2(408, 1060)]}],
+		"ink": 800,
+		"solution": [[Vector2(12, 440), Vector2(356, 569)]],
+	},
+	{
+		"id": "5-18", "name": "Peg wood",
+		"hint": "Ring first, then lean the plank left",
+		"count": 1250,
+		"tank": {"x": 440, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1020, 320, 280),
+		"traps": [Rect2(352, 1060, 360, 240)],
+		"markers": [Vector2(240, 620)],
+		"pegs": [Vector2(520, 520), Vector2(600, 520), Vector2(560, 580), Vector2(640, 580), Vector2(520, 640), Vector2(600, 640)],
+		"movers": [{"seesaw": Vector2(340, 840), "len": 190, "tilt": 1, "side": -1, "door": [Vector2(8, 1020), Vector2(328, 1020)]}],
+		"ink": 900,
+		"solution": [[Vector2(712, 473), Vector2(326, 639)]],
+	},
+	{
+		"id": "5-19", "name": "Old mill",
 		"hint": "A bucket, a plank, a key and a ring. The last pour of the woods",
 		"count": 1800,
 		"tank": {"x": 30, "w": 220, "floor": 340, "gate_w": 90},
@@ -1155,46 +1246,119 @@ const LIST := [
 		"ink": 780,
 		"solution": [[Vector2(708, 500), Vector2(450, 640)], [Vector2(12, 830), Vector2(250, 960)]],
 	},
+	{
+		"id": "5-20", "name": "Woodcutter",
+		"hint": "A bucket opens the shelf, the plank opens the goal. The last pour of the woods",
+		"count": 1500,
+		"tank": {"x": 40, "w": 300, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1050, 420, 250),
+		"traps": [Rect2(600, 1100, 112, 200)],
+		"walls": [[Vector2(0, 740), Vector2(400, 820)], [Vector2(520, 820), Vector2(720, 740)], [Vector2(428, 1050), Vector2(428, 990)]],
+		"movers": [{"tipper": Vector2(420, 560), "w": 120, "h": 110, "need": 0.12, "dir": 1, "door": [Vector2(400, 820), Vector2(520, 820)]}, {"seesaw": Vector2(540, 950), "len": 180, "tilt": 1, "side": -1, "door": [Vector2(8, 1050), Vector2(428, 1050)]}],
+		"ink": 700,
+		"solution": [[Vector2(12, 440), Vector2(327, 514)]],
+	},
 	# ---------------------------------------------------------------- World 6: Storm
 	# New: steady wind (6-1), gusts (6-4), turning wind (6-7). The wind blows
 	# while there's water in the start tank, then dies down.
 	{
 		"id": "6-1", "name": "Tailwind",
-		"hint": "The wind blows while the tank pours. Let it carry the water",
-		"count": 1100,
+		"hint": "The wind blows while the tank pours. Let it carry the water over",
+		"count": 1000,
 		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
-		"goal": Rect2(440, 1000, 272, 300),
-		"traps": [Rect2(8, 1060, 400, 240)],
-		"wind": {"x": 0.05},
-		"ink": 1000,
-		"guide": [[Vector2(12, 470), Vector2(300, 560)]],
-		"solution": [[Vector2(12, 470), Vector2(300, 560)]],
+		"goal": Rect2(530, 980, 182, 320),
+		"traps": [Rect2(8, 1060, 490, 240)],
+		"nodraw": [Rect2(320, 140, 210, 900)],
+		"wind": {"x": 0.1},
+		"ink": 600,
+		"guide": [[Vector2(20, 426), Vector2(311, 586)]],
+		"solution": [[Vector2(20, 426), Vector2(311, 586)]],
 	},
 	{
-		"id": "6-2", "name": "Headwind",
-		"hint": "Now the wind is against you",
-		"count": 1150,
+		"id": "6-2", "name": "Windbreak",
+		"hint": "The wind blows the water off course. Build a wall against it",
+		"count": 1000,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(60, 1000, 260, 300),
+		"traps": [Rect2(350, 1060, 362, 240)],
+		"wind": {"x": 0.1},
+		"ink": 700,
+		"solution": [[Vector2(300, 560), Vector2(330, 990)]],
+	},
+	{
+		"id": "6-3", "name": "Headwind",
+		"hint": "The wind pushes back. Aim further",
+		"count": 1000,
 		"tank": {"x": 420, "w": 240, "floor": 330, "gate_w": 90},
-		"goal": Rect2(8, 1000, 300, 300),
-		"traps": [Rect2(330, 1060, 382, 240)],
-		"wind": {"x": 0.05},
-		"ink": 800,
-		"solution": [[Vector2(708, 440), Vector2(200, 700)]],
+		"goal": Rect2(8, 1000, 250, 300),
+		"traps": [Rect2(290, 1060, 422, 240)],
+		"nodraw": [Rect2(8, 640, 270, 340)],
+		"wind": {"x": 0.1},
+		"ink": 700,
+		"solution": [[Vector2(684, 438), Vector2(222, 632)]],
 	},
 	{
-		"id": "6-3", "name": "Crosswind",
-		"hint": "Every ring needs water. Mind the wind",
-		"count": 1150,
+		"id": "6-4", "name": "Blown ring",
+		"hint": "Only the wind can carry water through this ring",
+		"count": 1000,
 		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
-		"goal": Rect2(200, 1040, 320, 260),
-		"traps": [Rect2(8, 1080, 170, 220), Rect2(542, 1080, 170, 220)],
-		"markers": [Vector2(440, 740)],
-		"wind": {"x": 0.05},
-		"ink": 720,
-		"solution": [[Vector2(12, 450), Vector2(220, 520)], [Vector2(708, 860), Vector2(440, 1010)]],
+		"goal": Rect2(420, 1000, 292, 300),
+		"traps": [Rect2(8, 1060, 380, 240)],
+		"markers": [Vector2(600, 760)],
+		"nodraw": [Rect2(360, 560, 352, 380)],
+		"wind": {"x": 0.1},
+		"ink": 700,
+		"solution": [[Vector2(12, 440), Vector2(340, 540)]],
 	},
 	{
-		"id": "6-4", "name": "Gusts",
+		"id": "6-5", "name": "Into the wind",
+		"hint": "Throw the water against the wind and through the ring",
+		"count": 1050,
+		"tank": {"x": 240, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1040, 300, 260),
+		"traps": [Rect2(340, 1080, 372, 220)],
+		"markers": [Vector2(150, 700)],
+		"wind": {"x": 0.1},
+		"ink": 500,
+		"solution": [[Vector2(433, 403), Vector2(233, 665)]],
+	},
+	{
+		"id": "6-6", "name": "Windy bucket",
+		"hint": "The wind can fill a bucket you cannot reach",
+		"count": 1050,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1040, 704, 260),
+		"nodraw": [Rect2(330, 140, 382, 600)],
+		"wind": {"x": 0.1},
+		"movers": [{"tipper": Vector2(600, 820), "w": 140, "h": 110, "need": 0.2, "dir": -1, "door": [Vector2(8, 1040), Vector2(712, 1040)]}],
+		"ink": 700,
+		"solution": [[Vector2(12, 440), Vector2(310, 540)]],
+	},
+	{
+		"id": "6-7", "name": "Shelter",
+		"hint": "The ring is right under the tank, but the wind blows the stream away",
+		"count": 1050,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1040, 330, 260),
+		"traps": [Rect2(370, 1080, 342, 220)],
+		"markers": [Vector2(180, 800)],
+		"wind": {"x": 0.11},
+		"ink": 600,
+		"solution": [[Vector2(250, 520), Vector2(260, 990)]],
+	},
+	{
+		"id": "6-8", "name": "Breezy",
+		"hint": "A gentle breeze and plenty of ink. Take a breather",
+		"count": 1000,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(300, 1000, 412, 300),
+		"traps": [Rect2(8, 1060, 270, 240)],
+		"wind": {"x": 0.07},
+		"ink": 1000,
+		"solution": [[Vector2(12, 440), Vector2(260, 560)]],
+	},
+	{
+		"id": "6-9", "name": "Gusts",
 		"hint": "Gusts come and go. Shield the stream",
 		"count": 1150,
 		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
@@ -1206,55 +1370,7 @@ const LIST := [
 		"solution": [[Vector2(330, 620), Vector2(230, 960)]],
 	},
 	{
-		"id": "6-5", "name": "Gust ring",
-		"hint": "Send the water upwind of the ring, then bring it back",
-		"count": 1200,
-		"tank": {"x": 420, "w": 240, "floor": 330, "gate_w": 90},
-		"goal": Rect2(440, 1000, 272, 300),
-		"traps": [Rect2(8, 1060, 400, 240)],
-		"markers": [Vector2(205, 715)],
-		"wind": {"x": -0.07, "mode": "gust", "period": 3.0},
-		"ink": 1050,
-		"solution": [[Vector2(708, 460), Vector2(420, 560)], [Vector2(12, 880), Vector2(470, 1010)]],
-	},
-	{
-		"id": "6-6", "name": "Windy bucket",
-		"hint": "The wind carries what the bucket throws",
-		"count": 1200,
-		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
-		"goal": Rect2(460, 1000, 252, 300),
-		"traps": [Rect2(8, 1060, 430, 240)],
-		"movers": [{"tipper": Vector2(330, 660), "w": 110, "h": 110, "need": 0.2, "dir": 1}],
-		"wind": {"x": 0.05},
-		"ink": 820,
-		"solution": [[Vector2(12, 450), Vector2(250, 540)], [Vector2(100, 800), Vector2(430, 920)]],
-	},
-	{
-		"id": "6-7", "name": "Turning wind",
-		"hint": "This wind changes sides. Catch it both ways",
-		"count": 1200,
-		"tank": {"x": 240, "w": 240, "floor": 330, "gate_w": 90},
-		"goal": Rect2(270, 1040, 180, 260),
-		"traps": [Rect2(8, 1080, 240, 220), Rect2(472, 1080, 240, 220)],
-		"wind": {"x": 0.09, "mode": "swing", "period": 3.0},
-		"ink": 1040,
-		"guide": [[Vector2(80, 700), Vector2(320, 1000)], [Vector2(640, 700), Vector2(400, 1000)]],
-		"solution": [[Vector2(80, 700), Vector2(320, 1000)], [Vector2(640, 700), Vector2(400, 1000)]],
-	},
-	{
-		"id": "6-8", "name": "Rocking plank",
-		"hint": "The wind helps, but the plank needs the water on its left",
-		"count": 1250,
-		"tank": {"x": 440, "w": 240, "floor": 330, "gate_w": 90},
-		"goal": Rect2(8, 1000, 380, 300),
-		"traps": [Rect2(410, 1060, 302, 240)],
-		"movers": [{"seesaw": Vector2(360, 760), "len": 180, "tilt": 1}],
-		"wind": {"x": -0.05},
-		"ink": 400,
-		"solution": [[Vector2(708, 480), Vector2(470, 600)]],
-	},
-	{
-		"id": "6-9", "name": "Storm door",
+		"id": "6-10", "name": "Storm door",
 		"hint": "Gusts help you reach the key. Then catch everything",
 		"count": 1300,
 		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
@@ -1266,7 +1382,117 @@ const LIST := [
 		"solution": [[Vector2(12, 460), Vector2(220, 530)], [Vector2(708, 840), Vector2(320, 1000)]],
 	},
 	{
-		"id": "6-10", "name": "Eye of the storm",
+		"id": "6-11", "name": "Gust ring",
+		"hint": "Only a gust can carry water through the ring",
+		"count": 1200,
+		"tank": {"x": 420, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(440, 1000, 272, 300),
+		"traps": [Rect2(8, 1060, 400, 240)],
+		"markers": [Vector2(205, 715)],
+		"nodraw": [Rect2(130, 520, 300, 300)],
+		"wind": {"x": -0.12, "mode": "gust", "period": 3.0},
+		"ink": 1050,
+		"solution": [[Vector2(708, 460), Vector2(440, 560)], [Vector2(12, 880), Vector2(470, 1010)]],
+	},
+	{
+		"id": "6-12", "name": "Gusty bucket",
+		"hint": "Gusts come and go. The bucket fills a bit at a time",
+		"count": 1100,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1040, 704, 260),
+		"nodraw": [Rect2(330, 140, 382, 600)],
+		"wind": {"x": 0.13, "mode": "gust", "period": 3.0},
+		"movers": [{"tipper": Vector2(600, 820), "w": 140, "h": 110, "need": 0.2, "dir": -1, "door": [Vector2(8, 1040), Vector2(712, 1040)]}],
+		"ink": 700,
+		"solution": [[Vector2(12, 440), Vector2(310, 540)]],
+	},
+	{
+		"id": "6-13", "name": "Turning wind",
+		"hint": "This wind changes sides. Catch it both ways",
+		"count": 1200,
+		"tank": {"x": 240, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(270, 1040, 180, 260),
+		"traps": [Rect2(8, 1080, 240, 220), Rect2(472, 1080, 240, 220)],
+		"wind": {"x": 0.09, "mode": "swing", "period": 3.0},
+		"ink": 1040,
+		"guide": [[Vector2(80, 700), Vector2(320, 1000)], [Vector2(640, 700), Vector2(400, 1000)]],
+		"solution": [[Vector2(80, 700), Vector2(320, 1000)], [Vector2(640, 700), Vector2(400, 1000)]],
+	},
+	{
+		"id": "6-14", "name": "Sway",
+		"hint": "The stream sways with the wind. Let it swing through the ring, then catch it",
+		"count": 1100,
+		"tank": {"x": 240, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(400, 1020, 312, 280),
+		"traps": [Rect2(8, 1080, 370, 220)],
+		"markers": [Vector2(250, 800)],
+		"nodraw": [Rect2(170, 640, 160, 280)],
+		"wind": {"x": 0.12, "mode": "swing", "period": 2.0},
+		"ink": 700,
+		"solution": [[Vector2(12, 900), Vector2(440, 1000)]],
+	},
+	{
+		"id": "6-15", "name": "Storm plank",
+		"hint": "Keep the plank leaning right while the wind swings",
+		"count": 1150,
+		"tank": {"x": 240, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1020, 704, 280),
+		"movers": [{"seesaw": Vector2(380, 820), "len": 190, "tilt": -1, "side": 1, "door": [Vector2(8, 1020), Vector2(712, 1020)]}],
+		"wind": {"x": 0.1, "mode": "swing", "period": 5.0},
+		"ink": 800,
+		"solution": [[Vector2(166, 478), Vector2(437, 735)]],
+	},
+	{
+		"id": "6-16", "name": "Calm spell",
+		"hint": "A light breeze swings to and fro. Take a breather",
+		"count": 1000,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(380, 1000, 332, 300),
+		"traps": [Rect2(8, 1060, 350, 240)],
+		"wind": {"x": 0.08, "mode": "swing", "period": 3.0},
+		"ink": 1000,
+		"solution": [[Vector2(12, 450), Vector2(420, 760)]],
+	},
+	{
+		"id": "6-17", "name": "Gale plank",
+		"hint": "Gusts push the water along the plank. Lean it right",
+		"count": 1150,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(400, 1020, 312, 280),
+		"traps": [Rect2(8, 1060, 360, 240)],
+		"nodraw": [Rect2(300, 480, 412, 260)],
+		"wind": {"x": 0.12, "mode": "gust", "period": 3.0},
+		"movers": [{"seesaw": Vector2(360, 840), "len": 180, "tilt": -1, "side": 1, "door": [Vector2(400, 1020), Vector2(712, 1020)]}],
+		"ink": 700,
+		"solution": [[Vector2(12, 440), Vector2(290, 600)]],
+	},
+	{
+		"id": "6-18", "name": "Windy key",
+		"hint": "Let the wind carry the water through the key",
+		"count": 1100,
+		"tank": {"x": 60, "w": 240, "floor": 330, "gate_w": 90},
+		"goal": Rect2(8, 1040, 704, 260),
+		"nodraw": [Rect2(380, 500, 332, 360)],
+		"wind": {"x": 0.1},
+		"keys": [{"at": Vector2(560, 720), "door": [Vector2(8, 1040), Vector2(712, 1040)]}],
+		"ink": 600,
+		"solution": [[Vector2(12, 440), Vector2(360, 540)]],
+	},
+	{
+		"id": "6-19", "name": "Two taps, one gale",
+		"hint": "The wind pushes both streams away. Bring them home",
+		"count": 1300,
+		"tank": {"x": 30, "w": 200, "floor": 330, "gate_w": 80},
+		"tank2": {"x": 490, "w": 200, "floor": 330, "gate_w": 80},
+		"goal": Rect2(8, 1020, 320, 280),
+		"traps": [Rect2(350, 1080, 362, 220)],
+		"nodraw": [Rect2(320, 620, 140, 380)],
+		"wind": {"x": 0.1},
+		"ink": 1050,
+		"solution": [[Vector2(250, 480), Vector2(150, 760)], [Vector2(712, 470), Vector2(300, 600), Vector2(200, 780)]],
+	},
+	{
+		"id": "6-20", "name": "Eye of the storm",
 		"hint": "Two taps, a turning wind, a ring and a key. The last pour of the storm",
 		"count": 1800,
 		"tank": {"x": 30, "w": 220, "floor": 340, "gate_w": 90},
@@ -1517,10 +1743,16 @@ static func mover_segments(g: Dictionary) -> Array:
 			out.append([c[0], c[1]])
 			out.append([c[1], c[2]])
 			out.append([c[2], c[3]])
+			# A bucket's linked door stays shut until the bucket first tips.
+			if m.has("door") and g.mstate[k].opened < 0.0:
+				out.append([m.door[0], m.door[1]])
 		elif m.has("seesaw"):
 			var a := mover_angle(g, k)
 			var d := Vector2(cos(a), sin(a)) * float(m.len)
 			out.append([m.seesaw - d, m.seesaw + d])
+			# A seesaw's linked door is open only while the plank leans to its side.
+			if m.has("door") and seesaw_door(g, k) < 0.5:
+				out.append([m.door[0], m.door[1]])
 		elif m.has("car"):
 			var rc := car_rect(m, car_pos(g, k))
 			var bl := Vector2(rc.position.x, rc.end.y)
@@ -1529,6 +1761,15 @@ static func mover_segments(g: Dictionary) -> Array:
 			if not car_open(g, k):
 				out.append([bl, rc.end])
 	return out
+
+
+## How open a seesaw's linked door is (0 shut, 1 open): it opens as the plank
+## leans down on the door's side (`side`, +1 right, -1 left).
+static func seesaw_door(g: Dictionary, k: int) -> float:
+	var m: Dictionary = g.movers[k]
+	var mx := float(m.get("max", SEESAW_MAX))
+	var a: float = g.mstate[k].a * float(m.get("side", 1))
+	return clampf(0.5 + 0.5 * a / mx, 0.0, 1.0)
 
 
 ## A cable car's bucket at centre c.
@@ -1598,10 +1839,11 @@ static func casing_segments(m: Dictionary) -> Array:
 static func reset_movers(g: Dictionary) -> void:
 	g.t = 0.0
 	g.wind_now = 0.0
+	g.wind_last = 0.0
 	g.mstate = []
 	for m in g.movers:
 		if m.has("tipper"):
-			g.mstate.append({"tip": -1.0})
+			g.mstate.append({"tip": -1.0, "opened": -1.0})
 		elif m.has("car"):
 			g.mstate.append({"go": -1.0, "full": -1.0, "since": 0.0, "n": 0})
 		elif m.has("seesaw"):
@@ -1685,9 +1927,12 @@ static func update_movers(g: Dictionary, sim: Node2D, steps: int) -> Array:
 	if steps <= 0 or g.get("frozen", false):
 		return ev
 	if not g.wind.is_empty():
-		# Wind blows while there's water in the start tanks, then dies down, so
-		# the water can settle before it's scored.
-		var target := wind_target(g) if in_tanks(sim, g) > 0 else 0.0
+		# Wind blows while there's water in the start tanks and for a short
+		# while after (so the last of the stream is carried too), then dies
+		# down, so the water can settle before it's scored.
+		if in_tanks(sim, g) > 0:
+			g.wind_last = g.t
+		var target := wind_target(g) if g.t - float(g.get("wind_last", 0.0)) < WIND_LINGER else 0.0
 		g.wind_now = move_toward(g.wind_now, target, WIND_RAMP * steps)
 		sim.gravity_px = GRAVITY + Vector2(g.wind_now, 0.0)
 	for k in g.movers.size():
@@ -1698,6 +1943,8 @@ static func update_movers(g: Dictionary, sim: Node2D, steps: int) -> Array:
 				st.tip = -1.0 # upright again: ready to fill and tip once more
 			if st.tip < 0.0 and sim.count_in_rect(tipper_rect(m)) >= tipper_need(g, m):
 				st.tip = g.t
+				if st.opened < 0.0:
+					st.opened = g.t # its linked door (if any) opens for good
 				ev.append(["tip", k])
 		elif m.has("car"):
 			if st.go >= 0.0 and g.t - st.go >= 2.0 * car_trip(m) + CAR_DUMP:

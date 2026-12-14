@@ -50,6 +50,8 @@ static func draw_back(ci: CanvasItem, g: Dictionary, looking: bool, key_frac: Ar
 			_ghost_bar(ci, m.slider[0] + mv, m.slider[1] + mv)
 		elif m.has("tipper"):
 			_draw_tipper_back(ci, g, m, k)
+			if m.has("door") and g.mstate[k].opened < 0.0:
+				ci.draw_dashed_line(m.tipper, (m.door[0] + m.door[1]) * 0.5, Color(Pal.INK, 0.25), 4.0, 14.0, true, true)
 		elif m.has("car"):
 			_draw_car_back(ci, g, m, k)
 		elif m.has("seesaw"):
@@ -59,6 +61,8 @@ static func draw_back(ci: CanvasItem, g: Dictionary, looking: bool, key_frac: Ar
 			var other := -mx if a > 0.0 else mx
 			var d := Vector2(cos(other), sin(other)) * float(m.len)
 			_ghost_bar(ci, m.seesaw - d, m.seesaw + d)
+			if m.has("door"):
+				ci.draw_dashed_line(m.seesaw, (m.door[0] + m.door[1]) * 0.5, Color(Pal.INK, 0.25), 4.0, 14.0, true, true)
 		else:
 			var c: Vector2 = m.wheel
 			var r := float(m.r) + Levels.WALL_R + 6.0
@@ -168,9 +172,15 @@ static func draw_front(ci: CanvasItem, g: Dictionary, door_anim: Array, cup_anim
 			ci.draw_circle(m.wheel, 15, Pal.INK, true, -1.0, true)
 			ci.draw_circle(m.wheel, 6, Pal.GOLD, true, -1.0, true)
 		elif m.has("seesaw"):
+			if m.has("door"):
+				_door(ci, m.door[0], m.door[1], Levels.seesaw_door(g, k), true)
 			ci.draw_circle(m.seesaw, 13, Pal.INK, true, -1.0, true)
 			ci.draw_circle(m.seesaw, 5, Pal.GOLD, true, -1.0, true)
 		elif m.has("tipper"):
+			if m.has("door"):
+				var op: float = g.mstate[k].opened
+				var t := 0.0 if op < 0.0 else clampf((g.t - op) * 3.0, 0.0, 1.0)
+				_door(ci, m.door[0], m.door[1], t, true)
 			# The hinge it tips over on.
 			var hp := Levels.tipper_hinge(m)
 			ci.draw_circle(hp, 12, Pal.INK, true, -1.0, true)

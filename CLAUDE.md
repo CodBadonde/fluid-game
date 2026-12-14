@@ -119,13 +119,20 @@ It must end with `ALL LEVELS PASS`.
 - **World 5 Woods:** *tippers* from 5-1 (a bucket with a dashed gold fill line; fill it
   to the line and it falls over on its hinge, the gold pin at the bottom corner, throwing
   its water to that side and getting out of the way of the stream) and *seesaws* from
-  5-4 (a plank on a fixed stand that leans towards the side with more water over it,
+  5-9 (a plank on a fixed stand that leans towards the side with more water over it,
   so it tips towards wherever the water lands). Their swing is a no-draw area (a part
   circle for tippers, a hatched box for seesaws). Their state lives in `g.mstate` and
   is moved by `Levels.update_movers`, called once per sim step in both the game and
   the tests, so a Retry plays out the same. Seesaws swing slowly (`SEESAW_RATE`) so
   they never fling water. Water landing far from a seesaw flies over it: drop water
   onto the plank from close above.
+  To make them matter (14 Dec 2026), both can carry a `door`: a tipper's door
+  (a goal lid, another bucket's lid, a hole in a shelf) opens for good once it tips; a
+  seesaw's door is open only while the plank leans to its `side`. A dashed line links
+  each to its door. Lessons: a tipping bucket throws its water about 300 px, so make the
+  goal wide on that side; put a bucket against a side edge, or water racing down a line
+  flies over it; give a goal lid a short wall on any side where a trap waits, or water
+  resting on the lid spreads off into the trap; shelves must slope towards their hole.
 - **World 6 Storm:** *wind* from 6-1 (sideways gravity, `wind` in the level data). It blows
   only while there's water in the start tank, then dies down so the water can settle
   before scoring. Steady from 6-1, *gusts* that come and go from 6-4, *turning wind* that

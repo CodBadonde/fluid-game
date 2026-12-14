@@ -8,7 +8,9 @@ extends SceneTree
 ## to the goal, random lines, then nudges of the best) and keeps the best few.
 ## Those are replayed with the parts still frozen but doors working normally.
 ## If any gets a star, the piece can be skipped (or a key or cup sits on the
-## natural path) and the level prints SKIPPABLE. Levels with only World 1
+## natural path) and the level prints SKIPPABLE. Wind can be a hazard, so in a
+## windy level those lines are replayed with the wind blowing too: the wind
+## matters if they lose stars. Levels with only World 1
 ## pieces are left out. A search can miss a clever route, so passing isn't
 ## proof; failing is.
 
@@ -30,10 +32,19 @@ func _initialize() -> void:
 		seed(lv.id.hash()) # each level's search is the same however it's run
 		g.solution = lv.get("solution", [])
 		var res := _check(g)
-		var flag := "SKIPPABLE" if res.stars > 0 else "ok"
-		if res.stars > 0:
+		var skippable: bool = res.stars > 0
+		var note := ""
+		# Wind can be a hazard rather than a tool: then it matters if the best
+		# still-air lines lose stars once it blows.
+		if skippable and not g.wind.is_empty():
+			var r: Dictionary = RC.run_level(g, res.lines)
+			var st := Levels.stars_for(g, r.pct, r.markers_ok)
+			note = "(with wind: %.1f%%, %d stars)" % [r.pct, st]
+			skippable = st >= res.stars
+		var flag := "SKIPPABLE" if skippable else "ok"
+		if skippable:
 			bad += 1
-		print("%s  best without the piece: %.1f%%, %d stars  %s  %s" % [lv.id, res.pct, res.stars, flag, _fmt(res.lines)])
+		print("%s  best without the piece: %.1f%%, %d stars %s  %s  %s" % [lv.id, res.pct, res.stars, note, flag, _fmt(res.lines)])
 	print("SKIP CHECK: %s" % ("ALL NEED THEIR PIECES" if bad == 0 else "%d SKIPPABLE" % bad))
 	quit()
 
