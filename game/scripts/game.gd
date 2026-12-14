@@ -645,7 +645,9 @@ func _process(delta: float) -> void:
 			_track_water(delta)
 	if state == POUR:
 		_move_parts(delta)
-		pour_time += delta
+		# The pour timer runs on the water's own clock, so a slow phone (or a
+		# dropped frame) never cuts a pour short.
+		pour_time += sim.get_last_substeps() / 60.0 if sim else delta
 		_check_finished(delta)
 		_update_timer()
 	if state == DONE:
