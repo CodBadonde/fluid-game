@@ -5,11 +5,11 @@ class_name Scenery
 ##
 ##   Scenery.draw(self, world_index, screen_rect, bg, bg2)
 ##
-## Themes by world index: 0 meadow, 1 coast, 2 mountains, 3 dunes, then repeat.
+## Themes by world index: 0 meadow, 1 coast, 2 mountains, 3 dunes, 4 woods, then repeat.
 ## Everything sits in the lower and upper thirds, so the middle (where water and
 ## lines are) stays calm.
 
-const THEMES := ["meadow", "coast", "mountains", "dunes"]
+const THEMES := ["meadow", "coast", "mountains", "dunes", "woods"]
 
 
 static func theme_of(world: int) -> String:
@@ -64,6 +64,20 @@ static func draw(ci: CanvasItem, world: int, r: Rect2, bg: Color, bg2: Color) ->
 			_sun(ci, Vector2(360, 330), 210, mid)
 			_hills(ci, r, r.end.y - 330, 60, 0.006, 0.8, mid)
 			_hills(ci, r, r.end.y - 220, 44, 0.008, 2.4, deep)
+		"woods":
+			_sun(ci, Vector2(520, 250), 120, mid)
+			# A far row of tall pines, then a near row on a low bank.
+			var far := r.end.y - 290
+			var x := r.position.x - 20.0
+			var i := 0
+			while x < r.end.x + 60:
+				_pine(ci, Vector2(x, far + (i % 3) * 10), 150 + (i * 37) % 70, mid)
+				x += 62 + (i * 23) % 30
+				i += 1
+			ci.draw_rect(Rect2(r.position.x, far, r.size.x, r.end.y - far), mid)
+			_hills(ci, r, r.end.y - 190, 16, 0.011, 1.6, deep)
+			for t in [[40, 230], [130, 190], [600, 250], [690, 200]]:
+				_pine(ci, Vector2(t[0], r.end.y - 186), t[1], deep)
 
 
 static func _sun(ci: CanvasItem, c: Vector2, rad: float, col: Color) -> void:
@@ -93,3 +107,13 @@ static func _trees(ci: CanvasItem, at: Array, col: Color) -> void:
 		var b: Vector2 = p
 		ci.draw_rect(Rect2(b + Vector2(-5, -36), Vector2(10, 40)), col)
 		ci.draw_circle(b + Vector2(0, -58), 30, col, true, -1.0, true)
+
+
+static func _pine(ci: CanvasItem, b: Vector2, h: float, col: Color) -> void:
+	# Three stacked triangles on a short trunk.
+	var w := h * 0.36
+	ci.draw_rect(Rect2(b + Vector2(-5, -h * 0.14), Vector2(10, h * 0.14 + 4)), col)
+	for k in 3:
+		var base := b.y - h * 0.12 - k * h * 0.26
+		var ww := w * (1.0 - k * 0.24)
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(b.x - ww, base), Vector2(b.x, base - h * 0.42), Vector2(b.x + ww, base)]), col)
