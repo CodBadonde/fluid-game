@@ -5,11 +5,11 @@ class_name Scenery
 ##
 ##   Scenery.draw(self, world_index, screen_rect, bg, bg2)
 ##
-## Themes by world index: 0 meadow, 1 coast, 2 mountains, 3 dunes, 4 woods, then repeat.
+## Themes by world index: 0 meadow, 1 coast, 2 mountains, 3 dunes, 4 woods, 5 storm, then repeat.
 ## Everything sits in the lower and upper thirds, so the middle (where water and
 ## lines are) stays calm.
 
-const THEMES := ["meadow", "coast", "mountains", "dunes", "woods"]
+const THEMES := ["meadow", "coast", "mountains", "dunes", "woods", "storm"]
 
 
 static func theme_of(world: int) -> String:
@@ -78,6 +78,25 @@ static func draw(ci: CanvasItem, world: int, r: Rect2, bg: Color, bg2: Color) ->
 			_hills(ci, r, r.end.y - 190, 16, 0.011, 1.6, deep)
 			for t in [[40, 230], [130, 190], [600, 250], [690, 200]]:
 				_pine(ci, Vector2(t[0], r.end.y - 186), t[1], deep)
+		"storm":
+			# Heavy cloud banks along the top, soft rain falling from them onto rough sea.
+			_bank(ci, r, r.position.y + 150, 70, 0.0, mid)
+			_bank(ci, r, r.position.y + 70, 60, 1.7, deep)
+			var sea := r.end.y - 260
+			# Rain only in short bands under the clouds and above the sea, so the
+			# middle of the screen (where the water and lines are) stays calm.
+			var k := 0
+			var x := r.position.x + 20.0
+			while x < r.end.x:
+				for band in [r.position.y + 230, sea - 170]:
+					var y: float = band + (k * 53) % 60
+					for n in 2:
+						ci.draw_line(Vector2(x, y), Vector2(x - 10, y + 34), mid, 3.0, true)
+						y += 75
+				x += 56
+				k += 1
+			_hills(ci, r, sea, 14, 0.03, 0.5, mid)
+			_hills(ci, r, sea + 70, 12, 0.035, 2.1, deep)
 
 
 static func _sun(ci: CanvasItem, c: Vector2, rad: float, col: Color) -> void:
@@ -117,3 +136,14 @@ static func _pine(ci: CanvasItem, b: Vector2, h: float, col: Color) -> void:
 		var base := b.y - h * 0.12 - k * h * 0.26
 		var ww := w * (1.0 - k * 0.24)
 		ci.draw_colored_polygon(PackedVector2Array([Vector2(b.x - ww, base), Vector2(b.x, base - h * 0.42), Vector2(b.x + ww, base)]), col)
+
+
+static func _bank(ci: CanvasItem, r: Rect2, y: float, rad: float, phase: float, col: Color) -> void:
+	# A row of overlapping round puffs with a flat fill above, like a cloud ceiling.
+	var x := r.position.x - rad
+	var i := 0
+	while x < r.end.x + rad:
+		ci.draw_circle(Vector2(x, y + sin(i * 1.3 + phase) * rad * 0.3), rad * (0.8 + 0.25 * cos(i * 2.1 + phase)), col, true, -1.0, true)
+		x += rad * 1.1
+		i += 1
+	ci.draw_rect(Rect2(r.position.x, r.position.y - 10, r.size.x, y - r.position.y + 10), col)
