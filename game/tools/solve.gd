@@ -32,6 +32,7 @@ func _initialize() -> void:
 			var p := pl[pi] + Vector2(randf_range(-step, step), randf_range(-step, step))
 			p.x = clampf(p.x, 12, Levels.W - 8)
 			p.y = clampf(p.y, 140, Levels.PLAY_H - 20)
+			p = p.round() # score exactly the lines that get printed
 			pl[pi] = p
 			cand[li] = pl
 		var ink := 0.0
@@ -50,7 +51,7 @@ func _initialize() -> void:
 			best_score = sc
 			best = cand
 			print("%s it %d: %.1f" % [id, it, sc])
-		if best_score >= 199.0:
+		if best_score >= 199.0 + 20.0 * g.keys.size():
 			break
 		step = maxf(12.0, step * 0.985)
 	var out := []
@@ -72,4 +73,6 @@ func _score(g: Dictionary, lines: Array) -> float:
 	else:
 		for v in r.rings:
 			s += minf(v, 10) * 3.0 # partial credit towards each ring
+	for v in r.keys:
+		s += minf(v, 10) * 2.0 # and towards each key ring
 	return s

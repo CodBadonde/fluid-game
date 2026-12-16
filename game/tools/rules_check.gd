@@ -34,13 +34,24 @@ func _check(lv: Dictionary) -> int:
 
 	# Rule 1: drain. Also at the max particle count, in case the level grows.
 	for c in [n, mini(4000, n + 600)]:
-		sim.reset(c, g.spawn)
+		if c == n:
+			Levels.fill_tanks(sim, g)
+		else:
+			# More water packed into the same tank(s).
+			var g2 := g.duplicate()
+			g2.count = c
+			g2.tanks = []
+			for tk in g.tanks:
+				var t2: Dictionary = tk.duplicate()
+				t2.count = int(tk.count * float(c) / n)
+				g2.tanks.append(t2)
+			Levels.fill_tanks(sim, g2)
 		sim.set_segments(segs[0], segs[1])
 		var left := -1
 		var steps := 0
 		for f in 900:
 			sim.step_once()
-			left = sim.count_in_rect(g.tank_rect)
+			left = Levels.in_tanks(sim, g)
 			steps = f
 			if left == 0:
 				break
@@ -52,8 +63,13 @@ func _check(lv: Dictionary) -> int:
 
 	# Rule 3: goal capacity. Fill the goal with every particle and let it settle.
 	var gr: Rect2 = g.goal
+	for k in g.door_open.size():
+		g.door_open[k] = true # a door over the goal is open by the time water lands
+	for k in g.cup_open.size():
+		g.cup_open[k] = true
+	var open_segs := Levels.segments(g, [], true)
 	sim.reset(n, Rect2(gr.position.x + 10, gr.position.y - 200, gr.size.x - 20, gr.size.y + 190))
-	sim.set_segments(segs[0], segs[1])
+	sim.set_segments(open_segs[0], open_segs[1])
 	for f in 900:
 		sim.step_once()
 	var inside: int = sim.count_in_rect(gr)
@@ -74,13 +90,25 @@ func _check(lv: Dictionary) -> int:
 		var pl := PackedVector2Array(l)
 		lines.append(pl)
 		ink += Levels.line_length(pl)
+	# The solution must be drawable: nothing inside no-draw zones or the start tank.
+	for l in lines:
+		for k in range(l.size() - 1):
+			var steps_n := int(l[k].distance_to(l[k + 1]) / 6.0) + 1
+			for j in steps_n + 1:
+				var p: Vector2 = l[k].lerp(l[k + 1], float(j) / steps_n)
+				if Levels.blocked_point(g, p):
+					print("%s  solution crosses a no-draw area near %s: FAIL" % [lv.id, p.round()])
+					fails += 1
+					break
 	var r := run_level(g, lines)
 	var st := Levels.stars_for(g, r.pct, r.markers_ok)
 	var ink_ok: bool = ink <= g.ink
-	print("%s  solution: %.1f%% in goal, rings %s, %d stars, ink %d of %d, %.1fs  %s" % [
-		lv.id, r.pct, r.rings, st, int(ink), int(g.ink), r.time, "ok" if st == 3 and ink_ok else "FAIL"])
+	print("%s  solution: %.1f%% in goal, rings %s, doors %s, %d stars, ink %d of %d, %.1fs  %s" % [
+		lv.id, r.pct, r.rings, r.doors, st, int(ink), int(g.ink), r.time, "ok" if st == 3 and ink_ok else "FAIL"])
 	if st < 3 or not ink_ok:
 		fails += 1
+	if r.pct < 100.0:
+		print("%s  missed drops at %s" % [lv.id, r.strays])
 	# And with no lines at all, the level must not pass by itself.
 	var r0 := run_level(g, [])
 	var st0 := Levels.stars_for(g, r0.pct, r0.markers_ok)
@@ -95,31 +123,58 @@ func _check(lv: Dictionary) -> int:
 static func run_level(g: Dictionary, lines: Array) -> Dictionary:
 	var sim := Levels.make_sim()
 	var n: int = g.count
-	sim.reset(n, g.spawn)
+	Levels.reset_movers(g)
+	for k in g.door_open.size():
+		g.door_open[k] = false
+	for k in g.cup_open.size():
+		g.cup_open[k] = false
+	if g.get("open_all", false): # skip test: doors start open
+		for k in g.door_open.size():
+			g.door_open[k] = true
+		for k in g.cup_open.size():
+			g.cup_open[k] = true
+	Levels.fill_tanks(sim, g)
 	var closed := Levels.segments(g, lines, false)
 	sim.set_segments(closed[0], closed[1])
-	var mk_r := PackedFloat32Array()
-	for m in g.markers:
-		mk_r.append(Levels.MARKER_R)
 	for f in 120: # water settles during the countdown
 		sim.step_once()
-	var open := Levels.segments(g, lines, true)
+	var base := Levels.static_segments(g, lines, true)
+	var open := Levels.add_movers(g, base)
 	sim.set_segments(open[0], open[1])
-	sim.set_markers(PackedVector2Array(g.markers), mk_r)
+	var mk: Array = Levels.sim_markers(g)
+	sim.set_markers(mk[0], mk[1])
+	var moving: bool = Levels.has_motion(g)
+	var has_keys: bool = not g.keys.is_empty()
+	var has_cups: bool = not g.cups.is_empty()
 	var calm := 0
 	var steps := 0
 	var last_goal := -1
 	for f in STEPS_MAX:
+		# Same order as the game: update moving parts and doors, then step.
+		var changed := false
+		if has_keys and not Levels.update_doors(g, sim.get_marker_counts()).is_empty():
+			changed = true
+		if has_cups and not Levels.update_cups(g, sim).is_empty():
+			changed = true
+		if changed:
+			base = Levels.static_segments(g, lines, true)
+			moving = true # push the new walls below
+		if moving:
+			g.t = f / 60.0
+			Levels.update_movers(g, sim, 1)
+			var s := Levels.add_movers(g, base)
+			sim.set_segments(s[0], s[1])
+			moving = Levels.has_motion(g)
 		sim.step_once()
 		steps = f
 		if f % 15 == 0:
-			var tank_empty: bool = sim.count_in_rect(g.tank_rect) == 0
+			var tank_empty: bool = Levels.in_tanks(sim, g) == 0
 			var in_goal: int = sim.count_in_rect(g.goal)
 			var steady := in_goal == last_goal
 			last_goal = in_goal
-			if tank_empty and steady and sim.get_average_speed() < 0.25:
+			if tank_empty and steady and sim.get_average_speed() < 0.25 and not Levels.parts_busy(g):
 				calm += 15
-				if calm >= 90:
+				if calm >= Levels.calm_needed(g) * 60.0:
 					break
 			else:
 				calm = 0
@@ -127,9 +182,22 @@ static func run_level(g: Dictionary, lines: Array) -> Dictionary:
 	var counts: PackedInt32Array = sim.get_marker_counts()
 	var ok := true
 	var rings := []
-	for c in counts:
+	for i in g.markers.size():
+		var c: int = counts[i]
 		var hit: bool = c >= n * Levels.MARKER_NEED
 		rings.append(int(100.0 * c / n))
 		ok = ok and hit
+	var doors := []
+	for k in g.cups.size():
+		doors.append(g.cup_open[k])
+	var keys := []
+	for k in g.keys.size():
+		doors.append(g.door_open[k])
+		keys.append(int(100.0 * counts[g.markers.size() + k] / n))
+	# Where the water that missed the goal ended up (design aid).
+	var strays := []
+	for p in sim.get_positions():
+		if not g.goal.has_point(p) and strays.size() < 12:
+			strays.append(p.round())
 	sim.free()
-	return {"pct": pct, "markers_ok": ok, "rings": rings, "time": steps / 60.0}
+	return {"pct": pct, "markers_ok": ok, "rings": rings, "doors": doors, "keys": keys, "time": steps / 60.0, "strays": strays}

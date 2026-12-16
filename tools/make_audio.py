@@ -336,14 +336,12 @@ def make_sfx(style, d):
 # puzzle-game music is a short loop that repeats.
 MUSIC = {
     "spring": dict(bpm=72, voice=lambda f: keys(f, 1.8, 0.9), vel=(0.22, 0.13), pad=0.05, drips=True, rest=0.3),
+    "coast": dict(bpm=66, voice=lambda f: marimba(f, 1.4, 0.5), vel=(0.26, 0.16), pad=0.035, drips=False, rest=0.35),
+    "dunes": dict(bpm=60, voice=lambda f: keys(f, 2.2, 1.1), vel=(0.2, 0.12), pad=0.06, drips=False, rest=0.45),
+    "woods": dict(bpm=76, voice=lambda f: marimba(f, 1.9, 0.8), vel=(0.22, 0.14), pad=0.05, drips=True, rest=0.3),
+    "storm": dict(bpm=64, voice=lambda f: pluck(f, 1.2, 0.35), vel=(0.22, 0.14), pad=0.07, drips=True, rest=0.4),
+    "peaks": dict(bpm=84, voice=lambda f: pluck(f, 0.9, 0.25), vel=(0.24, 0.15), pad=0.03, drips=True, rest=0.4, bubbly=True),
 }
-# Ready-made tracks for later worlds (heard on the test build as the Wood and
-# Bubble music). Move one into MUSIC, under the world's name, when that world exists.
-MUSIC_LATER = {
-    "marimba": dict(bpm=66, voice=lambda f: marimba(f, 1.4, 0.5), vel=(0.26, 0.16), pad=0.035, drips=False, rest=0.35),
-    "bubble": dict(bpm=84, voice=lambda f: pluck(f, 0.9, 0.25), vel=(0.24, 0.15), pad=0.03, drips=True, rest=0.4),
-}
-
 
 def make_music(world, d):
     """A calm, watery loop in two sections for one world."""
@@ -391,7 +389,7 @@ def make_music(world, d):
         if m["drips"]:
             for _ in range(r.integers(1, 3)):
                 at = t0 + r.uniform(0, 4 * beat)
-                if m["voice"] is MUSIC_LATER["bubble"]["voice"]:
+                if m.get("bubbly"):
                     drip = bloop(r.uniform(900, 1500), 0.15, 0.04)
                 else:
                     dt = t_axis(0.15)
@@ -411,7 +409,16 @@ STYLES = ["glass", "wood", "bubble"]
 
 def main():
     global rng
+    import sys
     os.makedirs(OUT, exist_ok=True)
+    if len(sys.argv) > 2 and sys.argv[1] == "music":
+        # Only remake some worlds' music: python3 tools/make_audio.py music coast peaks
+        md = os.path.join(OUT, "music")
+        for world in sys.argv[2:]:
+            rng = np.random.default_rng(7)
+            make_music(world, md)
+            print("made music", world)
+        return
     for style in STYLES:
         rng = np.random.default_rng(7)
         d = os.path.join(OUT, style)

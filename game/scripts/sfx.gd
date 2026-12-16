@@ -85,7 +85,10 @@ static func set_world(world_name: String) -> void:
 	if key == _world:
 		return
 	_world = key
-	var m: AudioStreamOggVorbis = load("res://audio/music/%s.ogg" % key)
+	var path := "res://audio/music/%s.ogg" % key
+	if not ResourceLoader.exists(path):
+		path = "res://audio/music/spring.ogg"
+	var m: AudioStreamOggVorbis = load(path)
 	m.loop = true
 	var music_was_playing := _music.playing
 	_music.stop()

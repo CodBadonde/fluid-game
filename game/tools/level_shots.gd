@@ -3,7 +3,7 @@ extends SceneTree
 ##   xvfb-run godot --path game --rendering-driver opengl3 -s res://tools/level_shots.gd -- <out_dir> [ids...]
 ## Writes <id>.png: a strip of frames (start, mid-pour, end).
 
-const FRAMES := [0, 90, 200, 420]
+const FRAMES := [0, 150, 400, 1100]
 
 
 func _initialize() -> void:

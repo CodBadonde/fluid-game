@@ -64,10 +64,99 @@ It must end with `ALL LEVELS PASS`.
   amount of water (about three-quarters full), so only set its x, width, floor and gate.
 - `tools/solve.gd` nudges a level's solution lines to find a better score:
   `godot --headless --path game -s res://tools/solve.gd -- 1-6 80`
+- `tools/sol.gd -- 5-1 5-2` plays the designer solution and the no-lines run for each
+  level; `tools/probe.gd -- <id> "x,y x,y"` swaps in up to 8 probe rings (fewer if the
+  level has key rings) to see where the water goes, for placing rings.
+- `tools/try.gd` scores candidate lines for one level; `tools/robust.gd` replays each
+  solution with every point nudged a few pixels and flags levels whose score collapses
+  ("FIDDLY"). Players never draw the exact line, so keep every level forgiving.
+- `tools/world_shots.gd` screenshots level select for each world.
 - `tools/level_shots.gd` and `tools/ui_shots.gd` save screenshots (need a display, e.g.
   `xvfb-run ... --rendering-driver opengl3`).
 - Water splashes back up a ramp and runs down the screen edges. Put a ramp's high end
   against a wall or screen edge, and let goal tanks reach the edge they sit beside.
+
+## Worlds and mechanics (built 13-14 Dec 2026, for Conor's review)
+
+- 20 levels per world (`Levels.LEVELS_PER_WORLD`; Conor chose 6 worlds of 20 on 14 Dec 2026). Level ids are `<world>-<n>`. Each
+  world swaps only its two background tones and its scene (`Scenery`, by world index:
+  meadow, coast, mountains, dunes; World 5 reuses meadow until it has its own) and has its own music.
+- **World 1 Spring:** lines, walls, gold rings, pegs, no-draw zones.
+- **World 2 Coast (free tier with World 1):** *traps* (striped open tanks with a cross
+  badge: water that lands in them is lost) from 2-1, and *key rings* from 2-9 (a gold
+  ring with a key drawn in it; once 10% of the water has passed through, its door, a
+  wall with gold studs and a padlock, slides open). A dotted line links each key to
+  its door. Keys don't count towards stars; they just open the way.
+- **World 3 Peaks:** *sliders* (bars that glide to a point and back) from 3-1, used as
+  doors in a wall, trapdoors in a floor and pushers that sweep a shelf, and *cable cars*
+  from 3-9 (`car` mover: a bucket hanging from a cable with a dashed gold fill line;
+  once filled to the line and no more water is arriving it travels to the far end,
+  opens its floor, then comes back). A cable car runs under a roof wall with a hole
+  over its start, so water can only cross by riding it. Water riding in a car counts
+  for rings it passes. Sliders run on the water's own clock (steps simulated), so a
+  Retry plays out exactly the same and a slow phone sees the same pour, just slower.
+  Their whole path is a no-draw area, so a drawn line never crosses a moving part.
+  *Wheels* were taken out of World 3 (14 Dec 2026): water can only move so fast per
+  step, so a wheel can't lift or throw water and players found them pointless.
+- Pacing (Cut the Rope / Happy Glass style), for 20 levels: 1-3 teach piece A with a
+  hint, 4-7 practise it, 8 a breather, 9-11 teach piece B, 12-15 practise and combine,
+  16 a breather, 17-19 mix everything, 20 a capstone with more water (2-20 High tide).
+- **Every piece must matter (Conor's playtest, 14 Dec 2026: "I just drew around them").**
+  A piece must sit where the obvious ramp can't avoid it, or the goal must be locked
+  until it's used. Keys sit off the natural path. Check with
+  `tools/skip_check.gd -- <ids>`, which must print ALL NEED THEIR PIECES (trap-only
+  levels are left out: a trap is meant to be avoided). `tools/clip.gd -- <ids>` pulls
+  solution ends back out of no-draw areas (a tipper's swing is bigger than it looks).
+- **Edge seal makes cups:** a line that slopes down towards a side edge and ends within
+  140 px of it gets carried to the edge, which makes a cup that holds water. Lay out
+  levels so the natural line doesn't run downhill into a side edge.
+- **World 4 Dunes:** *cups* from 4-1 (an open cup with a dashed gold fill line;
+  fill it to the line and its floor slides open, along with its linked door if it
+  has one) and *two start tanks* from 4-9 (they open together and split the water
+  evenly, so one tank alone can reach 50%: lay out two-tank levels so each tank's
+  water needs its own line). Every cup level locks something with the cup (the
+  goal, another cup's lid) and keeps the cup off the natural path. A cup beside a
+  side edge must touch it, or water runs down the gap.
+- **World 5 Woods:** *tippers* from 5-1 (a bucket with a dashed gold fill line; fill it
+  to the line and it falls over on its hinge, the gold pin at the bottom corner, throwing
+  its water to that side and getting out of the way of the stream) and *seesaws* from
+  5-9 (a plank on a fixed stand that leans towards the side with more water over it,
+  so it tips towards wherever the water lands). Their swing is a no-draw area (a part
+  circle for tippers, a hatched box for seesaws). Their state lives in `g.mstate` and
+  is moved by `Levels.update_movers`, called once per sim step in both the game and
+  the tests, so a Retry plays out the same. Seesaws swing slowly (`SEESAW_RATE`) so
+  they never fling water. Water landing far from a seesaw flies over it: drop water
+  onto the plank from close above.
+  To make them matter (14 Dec 2026), both can carry a `door`: a tipper's door
+  (a goal lid, another bucket's lid, a hole in a shelf) opens for good once it tips; a
+  seesaw's door is open only while the plank leans to its `side`. A dashed line links
+  each to its door. Lessons: a tipping bucket throws its water about 300 px, so make the
+  goal wide on that side; put a bucket against a side edge, or water racing down a line
+  flies over it; give a goal lid a short wall on any side where a trap waits, or water
+  resting on the lid spreads off into the trap; shelves must slope towards their hole.
+- **World 6 Storm:** *wind* from 6-1 (sideways gravity, `wind` in the level data). It blows
+  while there's water in the start tank and for `WIND_LINGER` (2.5 s) after, so the end of
+  the stream is carried too, then dies down so the water can settle before scoring.
+  Steady from 6-1, *gusts* that come and go from 6-9, *turning wind* that swings side to
+  side from 6-13. Faint streaks with arrow heads drift the way it blows, showing the
+  coming wind before the pour. Wind changes `sim.gravity_px`; reset it to
+  `Levels.GRAVITY` on Retry. Wind is a tool (carrying water over a no-draw gap to a goal,
+  bucket or key) or a hazard (blowing the obvious stream into a trap); `skip_check`
+  tests both. Water launched off a line end flies about 200 px by itself, so a gap the
+  wind must cross needs to be wider than that. Wind stronger than about half of gravity
+  (0.12) pushes water back up a line shallower than about 26 degrees.
+- Lines just under a gate that block the stream make it fountain up high. Let the
+  stream fall onto a line at a shallow angle, or further down.
+- With sliding doors in a level, the score waits for the water to stay still for a
+  whole cycle of the slowest slider (`Levels.calm_needed`), because a closed door
+  can hold water back.
+- Level select shows one world at a time with arrows beside the world name (the
+  grid-or-map choice is still open with Conor).
+- Code: mechanics data and physics are in `levels.gd` (`static_segments`,
+  `add_movers`, `update_doors`, `sim_markers`); drawing is in `scripts/mechanics.gd`.
+- Water is chaotic: a line moved by 1 px can change a score a lot. `solve.gd` rounds
+  its points so the printed solution is exactly what scored, and `rules_check.gd` also
+  checks the solution never crosses a no-draw area.
 
 ## How the physics works
 
@@ -203,6 +292,8 @@ water stopped at a hard line on screens wider than a phone.
   short phone 720x1280, tall phone 720x1560 with `Pal.test_insets`, tablet 1080x1440,
   and landscape PC 1600x900 (`ui_shots.gd` with `--resolution`). Check that nothing is
   cut off, nothing stops at a hard edge, and nothing is lost in a corner.
+- New or changed levels: `tools/screens.sh <out> <ids>` renders them at 720x1280,
+  720x1560, 720x1600 and a 900x1200 tablet shape. Look at every shot before publishing.
 - Known gap: on a landscape PC the game shows the phone layout in the middle, with
   the background filling the sides. A proper landscape layout for Steam is planned
   for later.
@@ -299,8 +390,9 @@ https://claude.ai/artifact/318HhgsQpSxhiCWbruJstv
   carry higher harmonics, and effects are high-passed. Keep files small (music is mono,
   low bit rate).
 - Music belongs to each world and is the same for every player (Conor, 13 Dec 2026).
-  Sound styles change only the effects. Spring uses the gentle keys track; the marimba
-  and bubble tracks wait in `MUSIC_LATER` in `make_audio.py` for later worlds. The paid
+  Sound styles change only the effects. Spring uses the gentle keys track, Coast the
+  marimba track, Peaks the bubbly track, Dunes a slow keys track, Woods a brighter marimba track and Storm a slow pluck track (`MUSIC` in `make_audio.py`; remake only
+  some worlds with `python3 tools/make_audio.py music coast peaks dunes`). The paid
   upgrade screen (when built) lists the sound styles under "What's in the full game",
   and the Settings preview tap stays.
 - Music loops are about 1.5 to 2 minutes, in two sections, because short loops that

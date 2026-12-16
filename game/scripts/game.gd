@@ -42,6 +42,11 @@ var safe_top := 0.0
 var safe_bottom := 1440.0
 var left_x := 0.0
 var right_x := 720.0
+## The column the HUD and result controls live in: the whole screen on phones,
+## capped on wide screens (tablets, PC) so bars and labels stay near the play area.
+const COL_MAX := 960.0
+var col_l := 0.0
+var col_r := 720.0
 
 # Drawing
 var lines: Array[PackedVector2Array] = []
@@ -100,11 +105,18 @@ var hud_stars: Control
 var hud_lit := 0
 var hud_pop: Array[float] = [0.0, 0.0, 0.0]
 
+# Mechanics from World 2 on (see Mech and Levels): key rings, doors, moving parts.
+var key_frac: Array = []
+var door_anim: Array = []
+var seg_base: Array = [] # fixed segments, reused while moving parts move
+var cup_anim: Array = []
+
 
 func _ready() -> void:
 	SaveData.load_data()
 	lv = Levels.get_level(level_index)
 	g = Levels.build(lv)
+	Sfx.set_world(Levels.WORLDS[Levels.world_of(level_index)]["name"])
 	_layout()
 	_build_world()
 	_build_ui()
@@ -132,6 +144,8 @@ func _layout() -> void:
 	right_x = 720.0 + ox
 	top_y = -oy
 	bottom_y = 1440.0 + oy
+	col_l = maxf(left_x, 360.0 - COL_MAX * 0.5)
+	col_r = minf(right_x, 360.0 + COL_MAX * 0.5)
 	# Keep text and buttons clear of the camera hole and rounded corners.
 	var ins := Pal.safe_insets(get_viewport())
 	safe_top = top_y + ins.x
@@ -249,29 +263,29 @@ func _build_ui() -> void:
 
 
 func _place_ui() -> void:
-	var w := right_x - left_x
+	var w := col_r - col_l
 	var pb: Control = ui.get_node("PauseBtn")
-	pb.position = Vector2(left_x + 16, safe_top + 14)
+	pb.position = Vector2(col_l + 16, safe_top + 14)
 	pb.size = Vector2(84, 84)
-	hint_label.position = Vector2(left_x + 112, safe_top + 8)
+	hint_label.position = Vector2(col_l + 112, safe_top + 8)
 	hint_label.size = Vector2(w - 112 - 170, 92)
 	title_label.position = hint_label.position
 	title_label.size = hint_label.size
-	pct_label.position = Vector2(right_x - 190, safe_top + 12)
+	pct_label.position = Vector2(col_r - 190, safe_top + 12)
 	pct_label.size = Vector2(170, 84)
-	ink_bar.position = Vector2(left_x + 24, safe_top + 104)
+	ink_bar.position = Vector2(col_l + 24, safe_top + 104)
 	ink_bar.size = Vector2(w - 48 - 150, 26)
-	hud_stars.position = Vector2(right_x - 164, safe_top + 92)
+	hud_stars.position = Vector2(col_r - 164, safe_top + 92)
 	hud_stars.size = Vector2(150, 50)
 	for b in [bar_look, bar_pour]:
-		b.position = Vector2(left_x + 16, safe_bottom - 116)
+		b.position = Vector2(col_l + 16, safe_bottom - 116)
 		b.size = Vector2(w - 32, 104)
-	stats_label.position = Vector2(left_x + 20, safe_top + 140)
-	banner.position = Vector2(left_x, 520)
+	stats_label.position = Vector2(col_l + 20, safe_top + 140)
+	banner.position = Vector2(col_l, 520)
 	banner.size = Vector2(w, 200)
 	_place_result()
 	pause_box.position = Vector2(left_x, top_y)
-	pause_box.size = Vector2(w, bottom_y - top_y)
+	pause_box.size = Vector2(right_x - left_x, bottom_y - top_y)
 
 
 func _icon_button(icon: String, cb: Callable) -> Button:
@@ -309,13 +323,26 @@ func reset_level(keep_lines := true) -> void:
 	marker_hit.clear()
 	marker_frac.clear()
 	marker_pop.clear()
+	Levels.reset_movers(g)
+	if sim:
+		sim.gravity_px = Levels.GRAVITY
+	key_frac.clear()
+	door_anim.clear()
+	for k in g.keys.size():
+		g.door_open[k] = false
+		key_frac.append(0.0)
+		door_anim.append(0.0)
+	cup_anim.clear()
+	for k in g.cups.size():
+		g.cup_open[k] = false
+		cup_anim.append(0.0)
 	for m in g.markers:
 		marker_hit.append(false)
 		marker_frac.append(0.0)
 		marker_pop.append(0.0)
 	if sim:
 		sim.paused = false
-		sim.reset(g.count, g.spawn)
+		Levels.fill_tanks(sim, g)
 		sim.set_markers(PackedVector2Array(), PackedFloat32Array())
 	_push_segments()
 	_set_world_view(false, true)
@@ -349,7 +376,8 @@ func _update_bars() -> void:
 
 func _push_segments() -> void:
 	if sim:
-		var s := Levels.segments(g, lines, state == POUR or state == DONE)
+		seg_base = Levels.static_segments(g, lines, state == POUR or state == DONE)
+		var s := Levels.add_movers(g, seg_base)
 		sim.set_segments(s[0], s[1])
 	front.queue_redraw()
 	back.queue_redraw()
@@ -378,11 +406,9 @@ func _open_gate() -> void:
 	state = POUR
 	pour_time = 0.0
 	_push_segments()
-	var mk_r := PackedFloat32Array()
-	for m in g.markers:
-		mk_r.append(Levels.MARKER_R)
 	if sim:
-		sim.set_markers(PackedVector2Array(g.markers), mk_r)
+		var mk: Array = Levels.sim_markers(g)
+		sim.set_markers(mk[0], mk[1])
 	Sfx.play("clunk")
 	Sfx.play("splash", 0.0, -4.0)
 	Sfx.buzz(30)
@@ -618,7 +644,10 @@ func _process(delta: float) -> void:
 			gate_anim = minf(1.0, gate_anim + delta * 5.0)
 			_track_water(delta)
 	if state == POUR:
-		pour_time += delta
+		_move_parts(delta)
+		# The pour timer runs on the water's own clock, so a slow phone (or a
+		# dropped frame) never cuts a pour short.
+		pour_time += sim.get_last_substeps() / 60.0 if sim else delta
 		_check_finished(delta)
 		_update_timer()
 	if state == DONE:
@@ -627,12 +656,13 @@ func _process(delta: float) -> void:
 		r_stars.queue_redraw()
 
 	_update_drops(delta)
+	Mech.advance_wind(g, state == LOOK or state == COUNT, delta)
 	if state == POUR:
 		world.position.x = sin(Time.get_ticks_msec() * 0.09) * 6.0 * shake if shake > 0.0 else 0.0
 	if state == DONE and result_t < 0.6:
 		bg.queue_redraw()
 	front.queue_redraw()
-	if not g.markers.is_empty():
+	if not g.markers.is_empty() or not g.keys.is_empty() or not g.movers.is_empty() or not g.cups.is_empty() or g.tanks.size() > 1 or not g.wind.is_empty():
 		back.queue_redraw()
 	ink_bar.queue_redraw()
 	_update_hud_stars(delta)
@@ -668,7 +698,8 @@ func _track_water(delta: float) -> void:
 			drops.append([Vector2(x, surf), Vector2(randf_range(-90, 90), randf_range(-260, -120)), 0.5])
 	# Markers
 	var counts: PackedInt32Array = sim.get_marker_counts()
-	for i in counts.size():
+	_update_keys(counts)
+	for i in g.markers.size():
 		marker_frac[i] = clampf(counts[i] / (n * Levels.MARKER_NEED), 0.0, 1.0)
 		if not marker_hit[i] and marker_frac[i] >= 1.0:
 			marker_hit[i] = true
@@ -679,22 +710,71 @@ func _track_water(delta: float) -> void:
 			hits_so_far += 1
 
 
+## Moving parts follow the water's own clock (steps simulated since the gate
+## opened), so a slow phone sees exactly the same pour, just a little slower.
+func _move_parts(delta: float) -> void:
+	for k in door_anim.size():
+		if g.door_open[k]:
+			door_anim[k] = minf(1.0, door_anim[k] + delta * 3.0)
+	for k in cup_anim.size():
+		if g.cup_open[k]:
+			cup_anim[k] = minf(1.0, cup_anim[k] + delta * 3.0)
+	if not g.cups.is_empty() and sim and not Levels.update_cups(g, sim).is_empty():
+		_push_segments()
+		Sfx.play("clunk")
+		Sfx.play("chime", 12)
+		Sfx.buzz(25)
+		shake = 0.0 if SaveData.reduce_motion else 0.15
+	if not Levels.has_motion(g) or sim == null or sim.paused:
+		return
+	var n_steps: int = sim.get_last_substeps()
+	g.t += n_steps / 60.0
+	for ev in Levels.update_movers(g, sim, n_steps):
+		if ev[0] == "tip":
+			Sfx.play("clunk")
+			Sfx.play("chime", 7)
+			Sfx.buzz(25)
+			shake = 0.0 if SaveData.reduce_motion else 0.12
+		else:
+			Sfx.play("clunk")
+	var s := Levels.add_movers(g, seg_base)
+	sim.set_segments(s[0], s[1])
+
+
+## Key rings fill as water passes; at 10% their door slides open.
+func _update_keys(counts: PackedInt32Array) -> void:
+	if g.keys.is_empty():
+		return
+	var base: int = g.markers.size()
+	for k in g.keys.size():
+		if base + k < counts.size():
+			key_frac[k] = clampf(counts[base + k] / (g.count * Levels.MARKER_NEED), 0.0, 1.0)
+	var opened := Levels.update_doors(g, counts)
+	if opened.is_empty():
+		return
+	_push_segments()
+	Sfx.play("clunk")
+	Sfx.play("chime", 7)
+	Sfx.buzz(25)
+	shake = 0.0 if SaveData.reduce_motion else 0.15
+
+
 func _check_finished(delta: float) -> void:
 	check_timer += delta
 	if check_timer < 0.25:
 		return
 	check_timer = 0.0
-	var tank_empty: bool = sim == null or sim.count_in_rect(g.tank_rect) == 0
+	var tank_empty: bool = sim == null or Levels.in_tanks(sim, g) == 0
 	var still: bool = sim == null or sim.get_average_speed() < 0.25
 	# Only score once no more water is reaching the goal, so the last trickle
 	# down a long ramp still counts.
 	var goal_steady := goal_count == check_goal
 	check_goal = goal_count
-	if tank_empty and still and goal_steady:
+	if tank_empty and still and goal_steady and not Levels.parts_busy(g):
 		calm_time += 0.25
 	else:
 		calm_time = 0.0
-	if calm_time >= 1.5 or pour_time > POUR_MAX:
+	if calm_time >= Levels.calm_needed(g) or pour_time > POUR_MAX:
 		_finish()
 
 
@@ -856,7 +936,7 @@ func _place_result() -> void:
 	r_best.position = Vector2(cx - 270, y + 318 * k)
 	r_best.size = Vector2(540, 50)
 	r_best.pivot_offset = r_best.size * 0.5
-	var bw := minf(w - 48, 660.0)
+	var bw := minf(col_r - col_l - 48, 660.0)
 	var bx := (w - bw) * 0.5
 	var by := safe_bottom - 112 - 16 - 84 - 14
 	r_retry.position = Vector2(bx, by)
@@ -870,10 +950,12 @@ func _place_result() -> void:
 	r_save.size = Vector2(bw * 0.5 - 7, 84)
 	if not r_save.visible:
 		r_levels.size.x = bw
-	star_pill.position = Vector2(w - 24 - 150, card_bottom + 22)
+	# Keep the star count and level name beside the picture, not at the far
+	# edges of a wide screen.
+	star_pill.position = Vector2(col_r - left_x - 24 - 150, card_bottom + 22)
 	star_pill.size = Vector2(150, 64)
 	# Which world and level this was, top left under the picture.
-	r_level.position = Vector2(24, card_bottom + 14)
+	r_level.position = Vector2(col_l - left_x + 24, card_bottom + 14)
 	r_level.size = Vector2(240, 80)
 
 
@@ -889,7 +971,7 @@ func _show_result(markers_ok: bool, prev_stars: int, total_before: int) -> void:
 	star_pill_count = total_before
 	r_star_t = [-1.0, -1.0, -1.0]
 	var missing := 100.0 - result_pct
-	var world_name: String = Levels.WORLDS[0]["name"]
+	var world_name: String = Levels.WORLDS[Levels.world_of(level_index)]["name"]
 	r_level.text = "%s %s\n%s" % [world_name, lv.id, lv.name]
 	_update_stray()
 	var lost: int = g.count - goal_count
@@ -1178,7 +1260,7 @@ func _show_level_banner() -> void:
 
 func _draw_bg() -> void:
 	var r := Rect2(left_x, top_y, right_x - left_x, bottom_y - top_y)
-	var world_def: Dictionary = Levels.WORLDS[0]
+	var world_def: Dictionary = Levels.WORLDS[Levels.world_of(level_index)]
 	var c0: Color = world_def.bg
 	var c1: Color = world_def.bg2
 	if state == DONE:
@@ -1192,17 +1274,8 @@ func _draw_bg() -> void:
 		sb.anti_aliasing = true
 		bg.draw_style_box(sb, card)
 		return
-	var cols := PackedColorArray([c0, c0, c1, c1])
-	bg.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]), cols)
-	# Soft second-tone shapes: a big sun circle and rolling hills.
-	bg.draw_circle(Vector2(600, 300), 170, Color(c1, 0.6), true, -1.0, true)
-	var hills := PackedVector2Array()
-	for i in 25:
-		var x := left_x + (right_x - left_x) * i / 24.0
-		hills.append(Vector2(x, 1180 + sin(x * 0.012) * 30 + cos(x * 0.005) * 20))
-	hills.append(Vector2(right_x, bottom_y))
-	hills.append(Vector2(left_x, bottom_y))
-	bg.draw_colored_polygon(hills, Pal.BG3)
+	# Each world has its own scene, drawn in its two background tones.
+	Scenery.draw(bg, Levels.world_of(level_index), r, c0, c1)
 	_draw_bounds()
 
 
@@ -1288,6 +1361,7 @@ func _draw_back() -> void:
 			var f: float = marker_frac[i] if i < marker_frac.size() else 0.0
 			if f > 0.0:
 				back.draw_arc(c, r - 12, -PI / 2, -PI / 2 + TAU * f, 32, Pal.GOLD, 10.0, true)
+	Mech.draw_back(back, g, state == LOOK or state == COUNT, key_frac, Time.get_ticks_msec() / 1000.0)
 	# Tutorial guide: dashed line showing where to draw
 	if (state == LOOK or state == COUNT) and lines.is_empty():
 		for gl in lv.get("guide", []):
@@ -1314,6 +1388,7 @@ func _draw_front() -> void:
 		UI.draw_capsule(front, gb, gb.lerp(mid, half), Levels.WALL_R, gate_col)
 	for p in g.pegs:
 		front.draw_circle(p, Levels.PEG_R, Pal.INK, true, -1.0, true)
+	Mech.draw_front(front, g, door_anim, cup_anim, gate_anim)
 	# Player's lines with a soft shadow beneath
 	for l in lines:
 		var sh := PackedVector2Array()
