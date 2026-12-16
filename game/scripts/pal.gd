@@ -29,3 +29,24 @@ static func get_font(weight := 600) -> Font:
 		font.base_font = base
 		font.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): weight}
 	return font
+
+
+## Tools can set this to pretend the phone has a camera hole / rounded corners.
+static var test_insets := Vector2(-1, -1)
+
+
+## How far the screen's camera hole, notch or rounded corners reach in from the
+## top and bottom, in game units (the 720-wide frame). Text and buttons stay
+## clear of these; backgrounds still fill the whole screen.
+static func safe_insets(vp: Viewport) -> Vector2:
+	if test_insets.x >= 0.0:
+		return test_insets
+	var win := DisplayServer.window_get_size()
+	if win.y <= 0:
+		return Vector2.ZERO
+	var safe := DisplayServer.get_display_safe_area()
+	var wpos := DisplayServer.window_get_position()
+	var k := vp.get_visible_rect().size.y / float(win.y)
+	var top := clampf(float(safe.position.y - wpos.y) * k, 0.0, 140.0)
+	var bottom := clampf(float(wpos.y + win.y - safe.end.y) * k, 0.0, 140.0)
+	return Vector2(top, bottom)

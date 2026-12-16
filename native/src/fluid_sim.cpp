@@ -44,6 +44,7 @@ FluidSim::~FluidSim() {
 
 void FluidSim::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("reset", "count", "spawn_rect"), &FluidSim::reset);
+	ClassDB::bind_method(D_METHOD("set_positions", "points"), &FluidSim::set_positions);
 	ClassDB::bind_method(D_METHOD("set_segments", "points", "radii"), &FluidSim::set_segments);
 	ClassDB::bind_method(D_METHOD("count_in_rect", "rect"), &FluidSim::count_in_rect);
 	ClassDB::bind_method(D_METHOD("get_average_speed"), &FluidSim::get_average_speed);
@@ -150,6 +151,19 @@ void FluidSim::reset(int p_count, const Rect2 &p_spawn) {
 	if (render_ready) {
 		RenderingServer::get_singleton()->multimesh_allocate_data(multimesh, count, RenderingServer::MULTIMESH_TRANSFORM_2D, true, false);
 		render_buf.resize(count * 12);
+		_upload_render();
+	}
+}
+
+// Starts the water from exact positions (at rest), e.g. water shaped like letters.
+void FluidSim::set_positions(const PackedVector2Array &p_points) {
+	reset(p_points.size(), Rect2(0, 0, 1, 1));
+	for (int i = 0; i < count; i++) {
+		Vector2 p = p_points[i];
+		x[i] = px[i] = p.x;
+		y[i] = py[i] = p.y;
+	}
+	if (render_ready) {
 		_upload_render();
 	}
 }

@@ -123,7 +123,11 @@ Output goes to `game/bin/`. Commit the rebuilt libraries along with the source c
 - The countdown starts on the first touch or the Start button; "Go now" opens the gate
   early. Drawing stops when the gate opens.
 - Retry keeps your lines (Undo and Clear remove them). Restart in the pause menu clears them.
-- You can't draw inside the start tank or in striped no-draw zones.
+- You can't draw inside the start tank (or on its walls) or in striped no-draw zones, but
+  you can draw anywhere around them. Drawing follows the finger's whole path and lays
+  line only where drawing is allowed: a stroke that starts inside a blocked area begins
+  where the finger leaves it, and a stroke that crosses one stops at its edge and starts
+  again on the far side. No ink is used inside blocked areas (Conor, 13 Dec 2026).
 - Personal bests (13 Dec 2026, after Conor's playtest): scores show one decimal, the
   result card says "New best!" or your best, and level tiles show your best. At 100% the
   chase becomes using the least ink (stored per level). Level select counts "Perfect
@@ -139,10 +143,69 @@ Output goes to `game/bin/`. Commit the rebuilt libraries along with the source c
   flows, and "Time left" shows for the last 10 seconds. The result screen shows the world and level ("Spring 1-3").
   Level 1-2's hint tells players the score counts once the water stops.
 - Slippier water (13 Dec 2026, Conor: "small droplets have too much drag"): wall and
-  line friction is 0.02 (was 0.05), set in `Levels.make_sim()`. A line end within 30 px
-  of a side edge seals to the edge, and a goal beside an edge gets a short lip, because
+  line friction is 0.02 (was 0.05), set in `Levels.make_sim()`. A line end near a side
+  edge seals to the edge (see Phone screen rules), and a goal beside an edge gets a short lip, because
   single drops were slipping through those gaps. Every level's designer solution now
   scores 100%; keep it that way (100% must be reachable on every level).
+
+- Polish pass (13 Dec 2026, "release quality" review): the title screen pour uses the real
+  water simulation, with the cup's walls in the simulation and drawn in front of the water,
+  so water can never show through or over the cup (tap the scene to pour again). Screens
+  change with a quick water wipe (under half a second; tools set `app.instant`). Three
+  small stars beside the ink/timer bar light up live as the score passes 1, 2 and 3 stars
+  (only once every ring is hit). Tutorial levels (with a `guide`) show a fingertip tracing
+  the guide until the player draws. Level tiles pop in; locked tiles show their number.
+- Title loop (Conor's idea, 13 Dec 2026): the word "Water" is built from real water
+  particles (`FluidSim.set_positions`, points made by `tools/make_title_word.py`) and
+  held still for about 2 seconds so it can be read. A wobbly hand-drawn coral line
+  sketches itself in, the word lets go and drops as water down the line into a bucket,
+  the bucket's plug slides open onto a second hand-drawn line that carries the water
+  off the right edge of the screen, then the word fades back in and the loop repeats.
+  The simulation is paused whenever the water is still.
+- Polish round 2 (13 Dec 2026): buttons carry icons drawn in code (`UI.draw_icon`), Settings
+  uses on/off switches (`UI.toggle_row`), Pause is Resume / Restart / Levels plus one row of
+  music, sound and vibration icons (a slash means off). 3 stars sets off a gold burst
+  (`_celebrate`). Unfilled rings pulse before the pour. "Calm motion" turns off shake,
+  wipes and tile pops.
+
+- Level select (Conor chose "Grid now, map later", 14 Dec 2026): keep the level grid with
+  world arrows for launch. A world map can come in a later update.
+
+### Phone screen rules (Conor's S25 Ultra playtest, 13 Dec 2026)
+
+- **Camera holes and rounded corners:** every screen places text and buttons inside
+  `safe_top` / `safe_bottom` (from `Pal.safe_insets`); only backgrounds fill the whole
+  screen. Test with `Pal.test_insets` in screenshot tools.
+- **No gaps for water to squeeze through:** a line end within 60 px (`EDGE_SNAP`) of a side
+  edge seals to it, a stroke heading for a side edge that stops within 140 px is carried on
+  to the edge (phones swallow the last bit of a drag there), and a line end within 26 px
+  (`GAP_SEAL`) of a wall or another line joins it. Joins are drawn in the line colour.
+- **Edges are always visible:** wherever the screen shows more than the play area (below
+  the floor, or beside it on wide screens), that space is hatched and the edge is drawn
+  as an ink wall. Water must never stop against something the player can't see.
+
+
+### Every screen size (Conor's standing rule, 14 Dec 2026)
+
+"Everything optimised for all screen sizes." Learned from the title bug where the
+water stopped at a hard line on screens wider than a phone.
+
+- Never assume the screen is 720 wide or 1440 tall. Anything that fills, scrolls or
+  runs off the screen (backgrounds, water layers, lines, wipes) must reach
+  `left_x` / `right_x` / `top_y` / `bottom_y`, not fixed numbers. Off-screen
+  viewports and SubViewports must be sized from the visible area too.
+- Text and buttons stay inside the safe area. On wide screens (tablets, PC) HUD bars
+  and result labels stay in a centre column (`col_l` / `col_r` in game.gd) next to
+  the play area, rather than stretching to the far edges.
+- Lists and grids fit their content: the level grid goes from 3 columns to 4 columns
+  by 5 rows and shrinks tiles only as needed (up to 20 levels per world).
+- Before publishing a screen change, take screenshots at four sizes:
+  short phone 720x1280, tall phone 720x1560 with `Pal.test_insets`, tablet 1080x1440,
+  and landscape PC 1600x900 (`ui_shots.gd` with `--resolution`). Check that nothing is
+  cut off, nothing stops at a hard edge, and nothing is lost in a corner.
+- Known gap: on a landscape PC the game shows the phone layout in the middle, with
+  the background filling the sides. A proper landscape layout for Steam is planned
+  for later.
 
 ## Phone testing (Android APK)
 
@@ -150,6 +213,9 @@ Output goes to `game/bin/`. Commit the rebuilt libraries along with the source c
   `com.drawntowater.game`). Needs Godot 4.7's export templates and, in the editor
   settings, the Android SDK path and a debug keystore.
   `godot --headless --path game --export-debug "Android" ../build/android/DrawnToWater.apk`
+- Sign with the debug keystore kept in the project files (`builds/debug.keystore`, user
+  `androiddebugkey`, password `android`) so each new APK installs over the last one.
+  v0.2 used a different key, so v0.3 needs the old app uninstalled once.
 - Put the APK in the project files under `builds/` and give Conor phone install steps.
   Bump `version/code` in the preset each time so it installs over the old one.
 - The app icon is `game/icon.png`, drawn in code by `tools/make_icon.py` in the Clean pour palette.

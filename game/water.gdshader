@@ -7,6 +7,7 @@ uniform vec4 shallow_color : source_color = vec4(0.122, 0.545, 1.0, 1.0);
 uniform vec4 rim_color : source_color = vec4(0.624, 0.863, 1.0, 1.0);
 uniform vec4 foam_color : source_color = vec4(0.95, 0.98, 1.0, 1.0);
 uniform float threshold = 0.22;
+uniform float fade = 1.0; // 0..1, lets a water layer fade in or out
 
 void fragment() {
 	vec4 t = texture(TEXTURE, UV);
@@ -20,5 +21,5 @@ void fragment() {
 	// Foam only where water is both fast and thin (spray), not in the whole stream.
 	float thin = 1.0 - smoothstep(threshold, threshold + 0.25, d);
 	col = mix(col, foam_color.rgb, clamp(speed * 1.5 - 0.6, 0.0, 1.0) * thin * 0.7);
-	COLOR = vec4(col, a);
+	COLOR = vec4(col, a * fade);
 }

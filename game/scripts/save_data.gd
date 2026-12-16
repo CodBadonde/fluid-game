@@ -11,6 +11,8 @@ static var music_on := true
 static var sfx_on := true
 static var vibrate_on := true
 static var show_stats := false
+## Fewer moving effects: no screen shake, no wipe between screens, gentler pops.
+static var reduce_motion := false
 ## Paid unlock. No store purchase exists yet, so the test build has a switch for it.
 static var full_game := false
 static var sound_style := "glass" # glass, wood or bubble (see Sfx.STYLES)
@@ -38,6 +40,7 @@ static func load_data() -> void:
 	sfx_on = d.get("sfx", true)
 	vibrate_on = d.get("vibrate", true)
 	show_stats = d.get("stats", false)
+	reduce_motion = d.get("calm", false)
 	sound_style = d.get("style", "glass")
 	full_game = d.get("full", false)
 
@@ -49,7 +52,7 @@ static func save() -> void:
 		return
 	f.store_string(JSON.stringify({
 		"version": 1, "stars": stars, "best": best, "ink": ink, "music": music_on,
-		"sfx": sfx_on, "vibrate": vibrate_on, "stats": show_stats, "style": sound_style, "full": full_game}))
+		"sfx": sfx_on, "vibrate": vibrate_on, "stats": show_stats, "calm": reduce_motion, "style": sound_style, "full": full_game}))
 
 
 static func stars_of(id: String) -> int:

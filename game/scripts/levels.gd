@@ -9,7 +9,8 @@ class_name Levels
 const W := 720.0
 const PLAY_H := 1320.0
 const WALL_R := 7.0
-const EDGE_SNAP := 30.0 # a line end this close to a side edge seals to it
+const EDGE_SNAP := 60.0 # a line end this close to a side edge seals to it
+const GAP_SEAL := 26.0 # a line end this close to a wall or another line joins it
 const LINE_R := 6.0
 const PEG_R := 10.0
 const MARKER_R := 42.0
@@ -185,7 +186,6 @@ static func build(lv: Dictionary) -> Dictionary:
 	var need := n_water * 30.0 * 1.25
 	var top: float = fl - maxf(100.0, (need - funnel_area) / (t.w - 2 * WALL_R))
 	g.tank_top = top
-	g.tank_block = Rect2(x0 - 16, top - 400, t.w + 32, gy + 18 - (top - 400))
 	walls.append([Vector2(x0, top), Vector2(x0, fl)])
 	walls.append([Vector2(x1, top), Vector2(x1, fl)])
 	walls.append([Vector2(x0, fl), Vector2(ga, gy)])
@@ -193,6 +193,9 @@ static func build(lv: Dictionary) -> Dictionary:
 	g.gate = [Vector2(ga, gy), Vector2(gb, gy)]
 	g.gate_y = gy
 	g.tank_poly = PackedVector2Array([Vector2(x0, top), Vector2(x1, top), Vector2(x1, fl), Vector2(gb, gy), Vector2(ga, gy), Vector2(x0, fl)])
+	# You can't draw inside the start tank (or on its walls), but you can draw
+	# anywhere around it.
+	g.tank_block = Geometry2D.offset_polygon(g.tank_poly, WALL_R + LINE_R + 2.0)[0]
 	g.tank_outline = PackedVector2Array([Vector2(x0, top), Vector2(x0, fl), Vector2(ga, gy)])
 	g.tank_outline2 = PackedVector2Array([Vector2(x1, top), Vector2(x1, fl), Vector2(gb, gy)])
 	g.spawn = Rect2(x0 + 10, top + 6, t.w - 20, fl - top - 6)
@@ -238,14 +241,47 @@ static func segments(g: Dictionary, lines: Array, gate_open: bool) -> Array:
 			pts.append(l[0]); pts.append(l[0]); radii.append(LINE_R)
 		for i in range(l.size() - 1):
 			pts.append(l[i]); pts.append(l[i + 1]); radii.append(LINE_R)
-		# A line drawn up to a screen edge seals against it. Otherwise single
-		# drops squeeze through the thin gap and run down the edge.
-		if l.size() > 0:
-			for p in [l[0], l[l.size() - 1]]:
-				var e := _edge_point(p)
-				if e != p:
-					pts.append(p); pts.append(e); radii.append(LINE_R)
+	# Line ends that stop just short of a screen edge, a wall or another line
+	# are joined to it, so water can't squeeze through the small gap.
+	for sl in seals(g, lines):
+		pts.append(sl[0]); pts.append(sl[1]); radii.append(LINE_R)
 	return [pts, radii]
+
+
+## Short joins from each line end to a nearby screen edge, wall or other line.
+static func seals(g: Dictionary, lines: Array) -> Array:
+	var out: Array = []
+	for li in lines.size():
+		var l: PackedVector2Array = lines[li]
+		if l.is_empty():
+			continue
+		var ends := [l[0]] if l.size() == 1 else [l[0], l[l.size() - 1]]
+		for p in ends:
+			var e: Vector2 = _edge_point(p)
+			if e != p:
+				out.append([p, e])
+				continue
+			var best := GAP_SEAL
+			var q: Vector2 = p
+			for w in g.walls:
+				var c := Geometry2D.get_closest_point_to_segment(p, w[0], w[1])
+				var d: float = p.distance_to(c) - WALL_R
+				if d < best:
+					best = d
+					q = c
+			for lj in lines.size():
+				if lj == li:
+					continue
+				var o: PackedVector2Array = lines[lj]
+				for k in range(o.size() - 1):
+					var c := Geometry2D.get_closest_point_to_segment(p, o[k], o[k + 1])
+					var d: float = p.distance_to(c) - LINE_R
+					if d < best:
+						best = d
+						q = c
+			if q != p and best > 1.0:
+				out.append([p, q])
+	return out
 
 
 static func _edge_point(p: Vector2) -> Vector2:
@@ -261,7 +297,7 @@ static func blocked_point(g: Dictionary, p: Vector2) -> bool:
 	for z in g.nodraw:
 		if (z as Rect2).grow(LINE_R).has_point(p):
 			return true
-	return g.tank_block.has_point(p)
+	return Geometry2D.is_point_in_polygon(p, g.tank_block)
 
 
 static func line_length(l: PackedVector2Array) -> float:

@@ -38,6 +38,8 @@ var ui: Control
 # Screen frame (see _layout)
 var top_y := 0.0
 var bottom_y := 1440.0
+var safe_top := 0.0
+var safe_bottom := 1440.0
 var left_x := 0.0
 var right_x := 720.0
 
@@ -48,6 +50,9 @@ var smooth_pt := Vector2.ZERO
 var ink_used := 0.0
 var ink_shake := 0.0
 var pencil_speed := 0.0
+var pen_pt := Vector2.ZERO # where the finger is (even over a blocked area)
+var pen_on := false # true while a line is being laid
+var tapped_line := -1 # the line started by the press itself (a tap leaves a dot)
 
 # Pour
 var countdown := COUNTDOWN
@@ -91,6 +96,9 @@ var star_pill: Control
 var star_pill_count := 0
 var star_pill_bump := 0.0
 var fps_low := 999.0
+var hud_stars: Control
+var hud_lit := 0
+var hud_pop: Array[float] = [0.0, 0.0, 0.0]
 
 
 func _ready() -> void:
@@ -124,6 +132,10 @@ func _layout() -> void:
 	right_x = 720.0 + ox
 	top_y = -oy
 	bottom_y = 1440.0 + oy
+	# Keep text and buttons clear of the camera hole and rounded corners.
+	var ins := Pal.safe_insets(get_viewport())
+	safe_top = top_y + ins.x
+	safe_bottom = bottom_y - ins.y
 
 
 # ------------------------------------------------------------------ build
@@ -198,13 +210,18 @@ func _build_ui() -> void:
 	ink_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ink_bar.draw.connect(_draw_ink_bar)
 	ui.add_child(ink_bar)
+	# Star targets beside the bar: they light up live as the score passes 1, 2 and 3 stars.
+	hud_stars = Control.new()
+	hud_stars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_stars.draw.connect(_draw_hud_stars)
+	ui.add_child(hud_stars)
 
 	# Bottom bar while drawing
 	bar_look = HBoxContainer.new()
 	bar_look.add_theme_constant_override("separation", 14)
-	undo_btn = UI.button("Undo", _undo, "light", Vector2(170, 104), 36)
-	clear_btn = UI.button("Clear", _clear_lines, "light", Vector2(170, 104), 36)
-	start_btn = UI.button("Start", _press_start, "ink", Vector2(0, 104), 42)
+	undo_btn = UI.button("Undo", _undo, "light", Vector2(170, 104), 36, "undo")
+	clear_btn = UI.button("Clear", _clear_lines, "light", Vector2(170, 104), 36, "clear")
+	start_btn = UI.button("Start", _press_start, "ink", Vector2(0, 104), 42, "play")
 	start_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar_look.add_child(undo_btn)
 	bar_look.add_child(clear_btn)
@@ -213,7 +230,7 @@ func _build_ui() -> void:
 
 	# Bottom bar while pouring
 	bar_pour = HBoxContainer.new()
-	var retry := UI.button("Retry", _retry, "light", Vector2(0, 104), 42)
+	var retry := UI.button("Retry", _retry, "light", Vector2(0, 104), 42, "retry")
 	retry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar_pour.add_child(retry)
 	ui.add_child(bar_pour)
@@ -234,20 +251,22 @@ func _build_ui() -> void:
 func _place_ui() -> void:
 	var w := right_x - left_x
 	var pb: Control = ui.get_node("PauseBtn")
-	pb.position = Vector2(left_x + 16, top_y + 14)
+	pb.position = Vector2(left_x + 16, safe_top + 14)
 	pb.size = Vector2(84, 84)
-	hint_label.position = Vector2(left_x + 112, top_y + 8)
+	hint_label.position = Vector2(left_x + 112, safe_top + 8)
 	hint_label.size = Vector2(w - 112 - 170, 92)
 	title_label.position = hint_label.position
 	title_label.size = hint_label.size
-	pct_label.position = Vector2(right_x - 190, top_y + 12)
+	pct_label.position = Vector2(right_x - 190, safe_top + 12)
 	pct_label.size = Vector2(170, 84)
-	ink_bar.position = Vector2(left_x + 24, top_y + 104)
-	ink_bar.size = Vector2(w - 48, 26)
+	ink_bar.position = Vector2(left_x + 24, safe_top + 104)
+	ink_bar.size = Vector2(w - 48 - 150, 26)
+	hud_stars.position = Vector2(right_x - 164, safe_top + 92)
+	hud_stars.size = Vector2(150, 50)
 	for b in [bar_look, bar_pour]:
-		b.position = Vector2(left_x + 16, bottom_y - 116)
+		b.position = Vector2(left_x + 16, safe_bottom - 116)
 		b.size = Vector2(w - 32, 104)
-	stats_label.position = Vector2(left_x + 20, top_y + 140)
+	stats_label.position = Vector2(left_x + 20, safe_top + 140)
 	banner.position = Vector2(left_x, 520)
 	banner.size = Vector2(w, 200)
 	_place_result()
@@ -256,20 +275,7 @@ func _place_ui() -> void:
 
 
 func _icon_button(icon: String, cb: Callable) -> Button:
-	var b := UI.button("", cb, "light", Vector2(84, 84), 30)
-	var ic := Control.new()
-	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
-	ic.draw.connect(_draw_icon.bind(ic, icon))
-	b.add_child(ic)
-	return b
-
-
-func _draw_icon(ic: Control, icon: String) -> void:
-	var c := ic.size * 0.5
-	if icon == "pause":
-		ic.draw_rect(Rect2(c + Vector2(-13, -16), Vector2(9, 32)), Pal.INK)
-		ic.draw_rect(Rect2(c + Vector2(4, -16), Vector2(9, 32)), Pal.INK)
+	return UI.button("", cb, "light", Vector2(84, 84), 36, icon)
 
 
 # ------------------------------------------------------------------ state
@@ -291,6 +297,8 @@ func reset_level(keep_lines := true) -> void:
 	flow = 0.0
 	gate_anim = 0.0
 	hits_so_far = 0
+	hud_lit = 0
+	hud_pop = [0.0, 0.0, 0.0]
 	drops.clear()
 	fps_low = 999.0
 	last_shown_count = 6
@@ -336,6 +344,7 @@ func _update_bars() -> void:
 	undo_btn.disabled = lines.is_empty()
 	clear_btn.disabled = lines.is_empty()
 	start_btn.text = "Start" if state == LOOK else "Go now"
+	start_btn.get_node("Icon").queue_redraw()
 
 
 func _push_segments() -> void:
@@ -377,7 +386,7 @@ func _open_gate() -> void:
 	Sfx.play("clunk")
 	Sfx.play("splash", 0.0, -4.0)
 	Sfx.buzz(30)
-	shake = 0.25
+	shake = 0.0 if SaveData.reduce_motion else 0.25
 	_update_bars()
 	_refresh_hud_text()
 
@@ -426,13 +435,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			if ink_used >= g.ink - 1.0:
 				ink_shake = 0.4
 				return
-			if _in_nodraw(p):
-				ink_shake = 0.2
-				return
 			drawing = true
 			smooth_pt = p
-			lines.append(PackedVector2Array([p]))
-			_push_segments()
+			pen_pt = p
+			pen_on = false
+			tapped_line = -1
+			if _in_nodraw(p):
+				# Starting inside a blocked area: no line and no ink until the finger leaves it.
+				ink_shake = 0.2
+			else:
+				lines.append(PackedVector2Array([p]))
+				pen_on = true
+				tapped_line = lines.size() - 1
+				_push_segments()
 			_update_bars()
 		else:
 			_end_stroke()
@@ -441,26 +456,63 @@ func _unhandled_input(event: InputEvent) -> void:
 		raw.x = clampf(raw.x, 2, Levels.W - 2)
 		raw.y = clampf(raw.y, 2, Levels.PLAY_H - 4)
 		smooth_pt = smooth_pt.lerp(raw, SMOOTH)
-		_add_point(smooth_pt)
+		_pen_to(smooth_pt)
 
 
-func _add_point(p: Vector2) -> void:
+## Follows the finger. The line is laid only where drawing is allowed: when the
+## finger crosses the start tank or a striped zone, the line stops at its edge
+## (no ink is used inside) and a new line starts where the finger comes out.
+func _pen_to(p: Vector2) -> void:
+	var from := pen_pt
+	if pen_on:
+		var line := lines[lines.size() - 1]
+		from = line[line.size() - 1]
+		if p.distance_to(from) < MIN_SEG:
+			return
+	var n := int(from.distance_to(p) / 4.0) + 1
+	var prev := from
+	var changed := false
+	for i in range(1, n + 1):
+		var q := from.lerp(p, float(i) / n)
+		var ok := not _in_nodraw(q)
+		if pen_on and not ok:
+			# Stop at the edge of the blocked area.
+			if not _append_point(prev):
+				return
+			_close_run()
+			ink_shake = maxf(ink_shake, 0.2)
+			changed = true
+		elif not pen_on and ok:
+			# Out again: a new line starts here.
+			lines.append(PackedVector2Array([q]))
+			pen_on = true
+			changed = true
+		prev = q
+	pen_pt = p
+	if pen_on:
+		var line := lines[lines.size() - 1]
+		if line[line.size() - 1].distance_to(p) > 1.0:
+			_append_point(p)
+			changed = true
+	if changed:
+		_push_segments()
+		_update_bars()
+
+
+## Adds a point to the current line, paying ink for it. Returns false when the
+## ink runs out (the stroke then ends).
+func _append_point(p: Vector2) -> bool:
 	var line := lines[lines.size() - 1]
 	var last := line[line.size() - 1]
 	var d := p.distance_to(last)
-	if d < MIN_SEG:
-		return
-	if _segment_hits_nodraw(last, p):
-		# Stop this stroke at the striped area; a new one starts once outside.
-		drawing = false
-		ink_shake = 0.2
-		Sfx.loop_level("pencil_loop", 0.0)
-		return
+	if d < 0.5:
+		return true
 	var left: float = g.ink - ink_used
 	if left <= 0.5:
 		drawing = false
+		pen_on = false
 		ink_shake = 0.4
-		return
+		return false
 	if d > left:
 		p = last + (p - last) * (left / d)
 		d = left
@@ -470,18 +522,59 @@ func _add_point(p: Vector2) -> void:
 	pencil_speed = 1.0
 	if g.ink - ink_used < g.ink * 0.15:
 		ink_shake = maxf(ink_shake, 0.12)
-	_push_segments()
+	return true
+
+
+## Ends the current run of line (at a blocked area). A run that never got past
+## its first point is dropped, so it costs nothing.
+func _close_run() -> void:
+	pen_on = false
+	var line := lines[lines.size() - 1]
+	if line.size() < 2:
+		lines.pop_back()
 
 
 func _end_stroke() -> void:
-	if drawing and lines.size() > 0:
+	if drawing and pen_on and lines.size() > 0:
 		var line := lines[lines.size() - 1]
 		if line.size() == 1:
-			# A tap makes a dot; keep it (it costs a little ink).
-			ink_used += 4.0
+			if tapped_line == lines.size() - 1:
+				# A tap makes a dot; keep it (it costs a little ink).
+				ink_used += 4.0
+			else:
+				lines.pop_back()
+				_push_segments()
+		else:
+			_reach_edge(line)
 	drawing = false
+	pen_on = false
 	Sfx.loop_level("pencil_loop", 0.0)
 	_update_bars()
+
+
+## Phones often lose the last bit of a drag near the screen edge (the edge is
+## kept for the system's back gesture). If a stroke was heading for a side edge
+## and stopped close to it, carry it on to the edge so it seals there.
+func _reach_edge(line: PackedVector2Array) -> void:
+	var a := line[line.size() - 2]
+	var b := line[line.size() - 1]
+	var dir := (b - a).normalized()
+	if absf(dir.x) < 0.35:
+		return
+	var edge_x := Levels.W if dir.x > 0.0 else 0.0
+	var gap := absf(edge_x - b.x)
+	if gap > 140.0 or gap < Levels.EDGE_SNAP:
+		return
+	var end := b + dir * (gap / absf(dir.x))
+	end.x = clampf(end.x, 2.0, Levels.W - 2.0)
+	end.y = clampf(end.y, 2.0, Levels.PLAY_H - 4.0)
+	var d := b.distance_to(end)
+	if d > g.ink - ink_used or _segment_hits_nodraw(b, end):
+		return
+	line.append(end)
+	lines[lines.size() - 1] = line
+	ink_used += d
+	_push_segments()
 
 
 func _in_nodraw(p: Vector2) -> bool:
@@ -542,6 +635,7 @@ func _process(delta: float) -> void:
 	if not g.markers.is_empty():
 		back.queue_redraw()
 	ink_bar.queue_redraw()
+	_update_hud_stars(delta)
 	if SaveData.show_stats:
 		_update_stats(delta)
 	stats_label.visible = SaveData.show_stats
@@ -668,7 +762,7 @@ func _set_world_view(result: bool, instant := false) -> void:
 	var target_pos := Vector2.ZERO
 	if result:
 		target_scale = Vector2(RESULT_SCALE, RESULT_SCALE)
-		target_pos = Vector2((720.0 - 720.0 * RESULT_SCALE) * 0.5, top_y + 26.0)
+		target_pos = Vector2((720.0 - 720.0 * RESULT_SCALE) * 0.5, safe_top + 26.0)
 	if instant:
 		world.scale = target_scale
 		world.position = target_pos
@@ -676,7 +770,7 @@ func _set_world_view(result: bool, instant := false) -> void:
 		var tw := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		tw.tween_property(world, "scale", target_scale, 0.45)
 		tw.tween_property(world, "position", target_pos, 0.45)
-	for n in [hint_label, title_label, pct_label, ink_bar, ui.get_node("PauseBtn")]:
+	for n in [hint_label, title_label, pct_label, ink_bar, hud_stars, ui.get_node("PauseBtn")]:
 		n.visible = not result
 	if not result:
 		_refresh_hud_text()
@@ -725,10 +819,10 @@ func _build_result() -> void:
 	r_level = UI.label("", 26, Pal.INK)
 	r_level.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	result_box.add_child(r_level)
-	r_retry = UI.button("Retry", _retry, "light", Vector2(0, 112), 42)
-	r_next = UI.button("Next", _next_level, "ink", Vector2(0, 112), 44)
-	r_levels = UI.button("Levels", func(): go_levels.emit(), "light", Vector2(0, 84), 32)
-	r_save = UI.button("Save picture", _save_picture, "light", Vector2(0, 84), 32)
+	r_retry = UI.button("Retry", _retry, "light", Vector2(0, 112), 42, "retry")
+	r_next = UI.button("Next", _next_level, "ink", Vector2(0, 112), 44, "next")
+	r_levels = UI.button("Levels", func(): go_levels.emit(), "light", Vector2(0, 84), 32, "levels")
+	r_save = UI.button("Save picture", _save_picture, "light", Vector2(0, 84), 32, "picture")
 	for b in [r_retry, r_next, r_levels, r_save]:
 		result_box.add_child(b)
 
@@ -740,16 +834,16 @@ func _build_result() -> void:
 
 func _place_result() -> void:
 	var w := right_x - left_x
-	var card_bottom := top_y + 26.0 + Levels.PLAY_H * RESULT_SCALE
+	var card_bottom := safe_top + 26.0 + Levels.PLAY_H * RESULT_SCALE
 	var y := card_bottom + 6.0
-	var room := bottom_y - y
+	var room := safe_bottom - y
 	result_box.position = Vector2(left_x, 0)
 	result_box.size = Vector2(w, bottom_y)
 	var cx := w * 0.5
 	# Squeeze vertically on short screens.
 	var k := clampf(room / 680.0, 0.72, 1.0)
 	# Centre the score block in the space above the buttons.
-	var by_top := bottom_y - 112 - 16 - 84 - 14
+	var by_top := safe_bottom - 112 - 16 - 84 - 14
 	y += maxf(0.0, (by_top - y - 320 * k) * 0.5 - 10)
 	r_pct.position = Vector2(0, y)
 	r_pct.size = Vector2(w, 120 * k)
@@ -764,7 +858,7 @@ func _place_result() -> void:
 	r_best.pivot_offset = r_best.size * 0.5
 	var bw := minf(w - 48, 660.0)
 	var bx := (w - bw) * 0.5
-	var by := bottom_y - 112 - 16 - 84 - 14
+	var by := safe_bottom - 112 - 16 - 84 - 14
 	r_retry.position = Vector2(bx, by)
 	r_retry.size = Vector2(bw * 0.38, 112)
 	r_next.position = Vector2(bx + bw * 0.38 + 14, by)
@@ -790,6 +884,7 @@ func _show_result(markers_ok: bool, prev_stars: int, total_before: int) -> void:
 	var passed := result_stars > 0
 	var has_next := level_index + 1 < Levels.count()
 	r_next.text = "Next" if has_next else "Levels"
+	r_next.get_node("Icon").queue_redraw()
 	r_next.disabled = has_next and not SaveData.is_unlocked(level_index + 1)
 	star_pill_count = total_before
 	r_star_t = [-1.0, -1.0, -1.0]
@@ -839,6 +934,8 @@ func _show_result(markers_ok: bool, prev_stars: int, total_before: int) -> void:
 		if i < result_stars:
 			tw.tween_callback(_pop_star.bind(i, i >= prev_stars))
 			tw.tween_interval(0.28)
+	if result_stars == 3:
+		tw.tween_callback(_celebrate.bind(result_pct >= 99.95))
 	r_msg.pivot_offset = Vector2(r_msg.size.x * 0.5, 30)
 	r_msg.scale = Vector2(0.6, 0.6)
 	create_tween().tween_property(r_msg, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -1000,33 +1097,40 @@ func _build_pause() -> void:
 	col.position = Vector2(-240, -360)
 	pause_box.add_child(col)
 	col.add_child(UI.label("Paused", 64))
-	col.add_child(UI.button("Resume", _close_pause))
+	col.add_child(UI.button("Resume", _close_pause, "ink", Vector2(0, 104), 40, "play"))
 	col.add_child(UI.button("Restart level", func():
 		_close_pause()
-		reset_level(false), "light"))
-	col.add_child(UI.button("Levels", func(): go_levels.emit(), "light"))
-	var music := UI.button("", func(): pass, "light")
-	var sound := UI.button("", func(): pass, "light")
-	var refresh := func():
-		music.text = "Music: " + ("on" if SaveData.music_on else "off")
-		sound.text = "Sounds: " + ("on" if SaveData.sfx_on else "off")
-	music.pressed.connect(func():
-		SaveData.music_on = not SaveData.music_on
-		SaveData.save()
-		Sfx.update_music()
-		refresh.call())
-	sound.pressed.connect(func():
-		SaveData.sfx_on = not SaveData.sfx_on
-		SaveData.save()
-		refresh.call())
-	refresh.call()
-	col.add_child(music)
-	col.add_child(sound)
-	var style_b := UI.button(Sfx.style_label(), func(): pass, "light")
+		reset_level(false), "light", Vector2(0, 104), 40, "retry"))
+	col.add_child(UI.button("Levels", func(): go_levels.emit(), "light", Vector2(0, 104), 40, "levels"))
+	# Quick switches as one row of icon buttons; a slash means off.
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_child(row)
+	var quick := [
+		["music", func(): return SaveData.music_on, func():
+			SaveData.music_on = not SaveData.music_on
+			Sfx.update_music()],
+		["sound", func(): return SaveData.sfx_on, func(): SaveData.sfx_on = not SaveData.sfx_on],
+		["vibrate", func(): return SaveData.vibrate_on, func(): SaveData.vibrate_on = not SaveData.vibrate_on],
+	]
+	for q in quick:
+		var getter: Callable = q[1]
+		var toggler: Callable = q[2]
+		var qb := UI.button("", func(): pass, "light", Vector2(150, 104), 44, q[0])
+		qb.set_meta("off", not getter.call())
+		qb.pressed.connect(func():
+			toggler.call()
+			SaveData.save()
+			qb.set_meta("off", not getter.call())
+			qb.get_node("Icon").queue_redraw())
+		row.add_child(qb)
+	var style_b := UI.button(Sfx.style_label(), func(): pass, "light", Vector2(0, 104), 36, "style")
 	style_btn = style_b
 	style_b.pressed.connect(func():
 		Sfx.next_style()
-		style_b.text = Sfx.style_label())
+		style_b.text = Sfx.style_label()
+		style_b.get_node("Icon").queue_redraw())
 	col.add_child(style_b)
 
 
@@ -1040,6 +1144,7 @@ func _open_pause() -> void:
 	pause_box.visible = true
 	Sfx.reset_shown()
 	style_btn.text = Sfx.style_label()
+	style_btn.get_node("Icon").queue_redraw()
 
 
 func _close_pause() -> void:
@@ -1098,6 +1203,41 @@ func _draw_bg() -> void:
 	hills.append(Vector2(right_x, bottom_y))
 	hills.append(Vector2(left_x, bottom_y))
 	bg.draw_colored_polygon(hills, Pal.BG3)
+	_draw_bounds()
+
+
+## The play area's edges are solid: water stops there. Wherever the screen shows
+## more than the play area (below the floor, or beside it on wide screens), that
+## space is hatched and the edge is drawn as a wall, so it's never invisible.
+func _draw_bounds() -> void:
+	var W := Levels.W
+	var H := Levels.PLAY_H
+	var r := Levels.WALL_R
+	if bottom_y > H + 2.0:
+		var band := Rect2(left_x, H, right_x - left_x, bottom_y - H)
+		_hatch(bg, band)
+		UI.draw_capsule(bg, Vector2(0, H + r), Vector2(W, H + r), r, Pal.INK)
+	if left_x < -2.0:
+		_hatch(bg, Rect2(left_x, 0, -left_x, H))
+		UI.draw_capsule(bg, Vector2(-r, 0), Vector2(-r, H + r), r, Pal.INK)
+	if right_x > W + 2.0:
+		_hatch(bg, Rect2(W, 0, right_x - W, H))
+		UI.draw_capsule(bg, Vector2(W + r, 0), Vector2(W + r, H + r), r, Pal.INK)
+
+
+func _hatch(ci: CanvasItem, rz: Rect2) -> void:
+	ci.draw_rect(rz, Color(Pal.INK, 0.06))
+	var step := 26.0
+	var t := -rz.size.y
+	while t < rz.size.x:
+		var a := Vector2(rz.position.x + t, rz.end.y)
+		var b := Vector2(rz.position.x + t + rz.size.y, rz.position.y)
+		if a.x < rz.position.x:
+			a = Vector2(rz.position.x, rz.end.y - (rz.position.x - a.x))
+		if b.x > rz.end.x:
+			b = Vector2(rz.end.x, rz.position.y + (b.x - rz.end.x))
+		ci.draw_line(a, b, Color(Pal.INK, 0.12), 4.0, true)
+		t += step
 
 
 func _draw_back() -> void:
@@ -1106,7 +1246,12 @@ func _draw_back() -> void:
 	var gr: Rect2 = g.goal
 	back.draw_rect(gr, Pal.GLASS)
 	# Goal label + fill marks
-	back.draw_string(Pal.get_font(), Vector2(gr.position.x, gr.position.y - 18), "GOAL", HORIZONTAL_ALIGNMENT_CENTER, gr.size.x, 26, Pal.INK_SOFT)
+	var gc := Vector2(gr.get_center().x, gr.position.y - 26)
+	back.draw_string(Pal.get_font(), Vector2(gr.position.x, gc.y + 4), "GOAL", HORIZONTAL_ALIGNMENT_CENTER, gr.size.x, 30, Color(Pal.INK, 0.7))
+	# Little arrows either side point into the tank.
+	for side in [-1.0, 1.0]:
+		var ac := gc + Vector2(side * 66, -6)
+		back.draw_polyline(PackedVector2Array([ac + Vector2(-9, -5), ac + Vector2(0, 5), ac + Vector2(9, -5)]), Color(Pal.INK, 0.5), 5.0, true)
 	# No-draw zones: hatched (never colour alone)
 	for z in g.nodraw:
 		var rz: Rect2 = z
@@ -1136,6 +1281,10 @@ func _draw_back() -> void:
 			back.draw_polyline(PackedVector2Array([c + Vector2(-15, 1), c + Vector2(-4, 12), c + Vector2(16, -11)]), Pal.INK, 7.0, true)
 		else:
 			back.draw_circle(c, r, Pal.GOLD, false, 7.0, true)
+			if state == LOOK or state == COUNT:
+				# Before the pour, unfilled rings send out a soft pulse so they're easy to spot.
+				var ph := fmod(Time.get_ticks_msec() / 1000.0 + i * 0.4, 1.6) / 1.6
+				back.draw_circle(c, r + 6 + 30 * ph, Color(Pal.GOLD, 0.8 * (1.0 - ph)), false, 5.0, true)
 			var f: float = marker_frac[i] if i < marker_frac.size() else 0.0
 			if f > 0.0:
 				back.draw_arc(c, r - 12, -PI / 2, -PI / 2 + TAU * f, 32, Pal.GOLD, 10.0, true)
@@ -1173,12 +1322,10 @@ func _draw_front() -> void:
 		UI.draw_round_polyline(front, sh, Levels.LINE_R + 1, Pal.SHADOW)
 	for l in lines:
 		UI.draw_round_polyline(front, l, Levels.LINE_R + 1, Pal.LINE)
-		# Show the seal where a line meets a screen edge.
-		if l.size() > 0:
-			for p in [l[0], l[l.size() - 1]]:
-				var e := Levels._edge_point(p)
-				if e != p:
-					UI.draw_capsule(front, p, e, Levels.LINE_R + 1, Pal.LINE)
+
+	# Show the joins where line ends seal to an edge, a wall or another line.
+	for sl in Levels.seals(g, lines):
+		UI.draw_capsule(front, sl[0], sl[1], Levels.LINE_R + 1, Pal.LINE)
 	# Stray drops left outside the goal at the end (too thin to show as water)
 	if state == DONE:
 		for p in stray:
@@ -1186,6 +1333,9 @@ func _draw_front() -> void:
 	# Splash droplets (shrink instead of fading: no see-through effects)
 	for d in drops:
 		front.draw_circle(d[0], 7.0 * clampf(d[2] / 0.5, 0.2, 1.0), Pal.WATER, true, -1.0, true)
+	# Tutorial: a fingertip traces the dashed guide until the player draws.
+	if state == LOOK and lines.is_empty() and lv.has("guide") and not paused:
+		_draw_finger()
 	# Countdown bubble under the gate
 	if state == COUNT:
 		var c := ga.lerp(gb, 0.5) + Vector2(0, 62)
@@ -1243,3 +1393,104 @@ func _draw_ink_bar() -> void:
 		ink_bar.draw_line(c, c + Vector2(0, -8), Pal.INK, 3.0, true)
 		ink_bar.draw_line(c, c + Vector2(6, 0), Pal.INK, 3.0, true)
 		ink_bar.draw_line(c + Vector2(-4, -s.y * 0.5 - 9), c + Vector2(4, -s.y * 0.5 - 9), Pal.INK, 3.0, true)
+
+
+# ------------------------------------------------------------------ juice helpers
+
+func _draw_finger() -> void:
+	var pts := PackedVector2Array(lv.guide[0])
+	var cyc := fmod(Time.get_ticks_msec() / 1000.0, 2.4)
+	var k := clampf((cyc - 0.4) / 1.4, 0.0, 1.0)
+	k = k * k * (3.0 - 2.0 * k)
+	var total := Levels.line_length(pts)
+	var want := total * k
+	var trail := PackedVector2Array([pts[0]])
+	var pos := pts[0]
+	for i in range(pts.size() - 1):
+		var d := pts[i].distance_to(pts[i + 1])
+		if want <= d:
+			pos = pts[i].lerp(pts[i + 1], want / maxf(d, 0.001))
+			break
+		want -= d
+		trail.append(pts[i + 1])
+		pos = pts[i + 1]
+	trail.append(pos)
+	var press := 1.0 if cyc > 0.25 and cyc < 1.9 else 0.0
+	if press > 0.0 and k > 0.0:
+		UI.draw_round_polyline(front, trail, Levels.LINE_R + 1, Color(Pal.LINE, 0.55))
+	var r := 24.0 if press > 0.0 else 30.0
+	front.draw_circle(pos + Vector2(0, 4), r, Pal.SHADOW, true, -1.0, true)
+	front.draw_circle(pos, r, Pal.WHITE, true, -1.0, true)
+	front.draw_circle(pos, r, Pal.INK, false, 5.0, true)
+	if cyc < 0.4:
+		# Ripple as the finger presses down.
+		front.draw_circle(pos, r + 30.0 * (cyc / 0.4), Color(Pal.INK, 0.5 * (1.0 - cyc / 0.4)), false, 4.0, true)
+
+
+func _update_hud_stars(delta: float) -> void:
+	for i in 3:
+		hud_pop[i] = maxf(0.0, hud_pop[i] - delta * 3.0)
+	var lit := 0
+	if state == POUR or state == DONE:
+		var markers_ok := not marker_hit.has(false)
+		if markers_ok:
+			for i in 3:
+				if shown_pct >= g.stars[i]:
+					lit = i + 1
+	if lit > hud_lit and state == POUR:
+		for i in range(hud_lit, lit):
+			hud_pop[i] = 1.0
+		Sfx.play("star", [0, 4, 7][lit - 1], -10.0)
+	hud_lit = lit
+	hud_stars.queue_redraw()
+
+
+func _draw_hud_stars() -> void:
+	for i in 3:
+		var c := Vector2(30 + i * 46, 25)
+		var r := 19.0 * (1.0 + 0.5 * sin(hud_pop[i] * PI))
+		UI.draw_star(hud_stars, c, r, i < hud_lit)
+
+
+## The 3-star moment: gold stars and water drops burst from the result stars,
+## with a gold ring rippling out. A 100% pour gets a bigger burst.
+func _celebrate(perfect: bool) -> void:
+	var burst := Node2D.new()
+	burst.position = r_stars.position + Vector2(180, 48)
+	result_box.add_child(burst)
+	var parts: Array = []
+	var n := 14 if SaveData.reduce_motion else (34 if perfect else 22)
+	for k in n:
+		var a := randf_range(-PI * 0.95, -PI * 0.05)
+		var sp := randf_range(380, 820)
+		parts.append({"p": Vector2(randf_range(-120, 120), 0), "v": Vector2(cos(a), sin(a)) * sp,
+			"r": randf_range(9, 17), "spin": randf_range(-6, 6), "rot": 0.0, "star": k % 3 != 2})
+	var t := {"v": 0.0}
+	burst.draw.connect(func():
+		var life: float = t.v
+		if not SaveData.reduce_motion:
+			var ring := clampf(life / 0.5, 0.0, 1.0)
+			if ring < 1.0:
+				burst.draw_circle(Vector2.ZERO, 60 + 260 * ring, Pal.GOLD, false, 12.0 * (1.0 - ring), true)
+		for q in parts:
+			var sh: float = clampf(1.3 - life / 1.4, 0.0, 1.0)
+			if sh <= 0.0:
+				continue
+			if q.star:
+				UI.draw_star(burst, q.p, q.r * sh, true)
+			else:
+				burst.draw_circle(q.p, q.r * 0.8 * sh, Pal.WATER, true, -1.0, true))
+	var tw := create_tween()
+	tw.tween_method(func(v: float):
+		var dt: float = v - t.v
+		t.v = v
+		for q in parts:
+			q.v.y += 1500.0 * dt
+			q.p += q.v * dt
+		burst.queue_redraw(), 0.0, 1.8, 1.8)
+	tw.tween_callback(burst.queue_free)
+	Sfx.play("star", 12, -4.0)
+	Sfx.buzz(40)
+	# The message gives one extra bounce.
+	r_msg.scale = Vector2(1.25, 1.25)
+	create_tween().tween_property(r_msg, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
