@@ -185,6 +185,9 @@ https://claude.ai/artifact/318HhgsQpSxhiCWbruJstv
 
 - Each world swaps only the two background colours. Water, line and gold stay the
   same everywhere.
+- Nothing may hide the water. Markers, labels and other level art are drawn behind it
+  (Conor, 13 Dec 2026), so players can always see where the water is and spot any drop
+  left behind. Only the player's lines, walls and the goal rim sit in front.
 - Never use colour as the only clue. Hazards are striped, markers are rings with a
   tick, and no-draw zones are hatched. Check new screens in a colour-blind preview.
 - One rounded, friendly font (Fredoka style) and big, thumb-sized buttons.
