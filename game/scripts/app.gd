@@ -49,9 +49,23 @@ func show_level(i: int) -> void:
 
 
 func _notification(what: int) -> void:
+	# Go quiet while the game is in the background (a call, another app, or a
+	# hidden browser tab) and come back when the player returns.
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		Sfx.set_background(true)
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		Sfx.set_background(false)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and _is_phone_or_web():
+		Sfx.set_background(true)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		Sfx.set_background(false)
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		# Android back button: step back one screen.
 		if current is Game:
 			show_levels()
 		elif current is LevelSelect:
 			show_title()
+
+
+func _is_phone_or_web() -> bool:
+	return OS.has_feature("web") or OS.has_feature("mobile")

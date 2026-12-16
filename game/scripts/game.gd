@@ -84,6 +84,7 @@ var undo_btn: Button
 var clear_btn: Button
 var result_box: Control
 var pause_box: Control
+var style_btn: Button
 var stats_label: Label
 var banner: Label
 var star_pill: Control
@@ -562,6 +563,8 @@ func _track_water(delta: float) -> void:
 	if state == POUR:
 		# Watery sound that gets fuller as the tank fills.
 		Sfx.loop_level("pour_loop", flow * (0.35 + 0.5 * fill), 1.1 - 0.2 * fill)
+	if state == POUR and gained > 0:
+		Sfx.plip()
 	# Splash droplets where water lands (capped).
 	if gained > 0 and drops.size() < 36:
 		var gr: Rect2 = g.goal
@@ -577,6 +580,7 @@ func _track_water(delta: float) -> void:
 			marker_hit[i] = true
 			marker_pop[i] = 1.0
 			Sfx.play("chime", [0, 4, 7, 12, 16][mini(hits_so_far, 4)])
+			Sfx.duck(0.6, 6.0)
 			Sfx.buzz(20)
 			hits_so_far += 1
 
@@ -794,6 +798,8 @@ func _show_result(markers_ok: bool, prev_stars: int, total_before: int) -> void:
 	r_level.text = "%s %s\n%s" % [world_name, lv.id, lv.name]
 	_update_stray()
 	var lost: int = g.count - goal_count
+	# Music steps back so the result sounds and stars come through.
+	Sfx.duck(3.0, 12.0)
 	if timed_out and not passed:
 		r_msg.text = "Time's up"
 		r_sub.text = "Water must reach the goal within %d seconds" % int(POUR_MAX)
@@ -1016,6 +1022,12 @@ func _build_pause() -> void:
 	refresh.call()
 	col.add_child(music)
 	col.add_child(sound)
+	var style_b := UI.button(Sfx.style_label(), func(): pass, "light")
+	style_btn = style_b
+	style_b.pressed.connect(func():
+		Sfx.next_style()
+		style_b.text = Sfx.style_label())
+	col.add_child(style_b)
 
 
 func _open_pause() -> void:
@@ -1026,6 +1038,8 @@ func _open_pause() -> void:
 	Sfx.loop_level("pour_loop", 0.0)
 	Sfx.loop_level("pencil_loop", 0.0)
 	pause_box.visible = true
+	Sfx.reset_shown()
+	style_btn.text = Sfx.style_label()
 
 
 func _close_pause() -> void:

@@ -11,6 +11,11 @@ run/main_scene="res://app.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.png"
 
+[audio]
+
+general/ios/session_category=0
+general/ios/mix_with_others=true
+
 [display]
 
 window/size/viewport_width=720
